@@ -95,6 +95,11 @@ function saveToken(imei, token) {
   db.prepare(`UPDATE terminals SET token = ? WHERE imei = ?`).run(token, imei);
 }
 
+function getToken(imei) {
+  const row = db.prepare(`SELECT token FROM terminals WHERE imei = ?`).get(imei);
+  return row ? row.token : null;
+}
+
 function logApi(imei, apiName, reqPath, reqBody, resBody, statusCode) {
   db.prepare(`
     INSERT INTO api_logs (imei, api_name, path, request_body, response_body, status_code)
@@ -228,6 +233,7 @@ module.exports = {
   db,
   upsertTerminal,
   saveToken,
+  getToken,
   logApi,
   logWs,
   logTransaction,

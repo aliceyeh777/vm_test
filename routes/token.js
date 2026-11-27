@@ -12,7 +12,7 @@ router.post('/', (req, res) => {
 
   upsertTerminal(imei);
 
-  if (fi.applyFault(res, 'token')) return;
+  if (fi.applyFault(res, 'token', imei)) return;
 
   const token = uuidv4().replace(/-/g, '') + uuidv4().replace(/-/g, '');
   saveToken(imei, token);

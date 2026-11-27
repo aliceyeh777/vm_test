@@ -338,3 +338,40 @@ Railway Dashboard → 專案 → + New → Database → PostgreSQL
   要測 FOTA 流程請用 Web UI 的「OTA 韌體更新」面板或 `/ctrl/ota/*` API 上傳並 arm，
   不需再手改 `routes/ota.js`（見「OTA 測試」章節）
 - WebSocket 的 `payment_confirm_request` 內容格式需對照 `gplus_at_pay.c` 的 parse 邏輯確認欄位名稱
+
+---
+
+## 自動測試介面（`/ctrl/test/*`）
+
+給自動測試工具用。**沒有在自動測試的裝置，行為和以前完全一樣**；Web UI 的手動操作照舊。
+
+- 需要環境變數 `CTRL_TEST_TOKEN`（VPS 寫在 `.env`），每個請求帶 `X-Test-Token`。沒設定時整組介面回 503。
+- 一台裝置（`terminal_id`）同時只能被一個 `owner` 測；工作階段有存活時間（預設 600 s、最長 3600 s），工具要用 `PUT` 續約，沒續約就自動解除。
+- 判斷順序：該裝置的測試計畫 → 針對該裝置的手動設定（單台 fault、confirm-reject、OTA arm）→ 正常回應。**Web UI 設成「全部裝置」的 fault 不會套用到測試中的裝置。**
+- 狀態全在記憶體：部署或 `pm2 restart` 會結束所有工作階段。工具用 `/ctrl/version` 的 `deploy_time` 判斷中途有沒有被重開。
+
+| 介面 | 說明 |
+|---|---|
+| `POST /ctrl/test/session` `{terminal_id, owner, ttl_s}` | 建立；`PUT` 續約；`DELETE` 結束 |
+| `GET /ctrl/test/sessions` | 目前的工作階段（含版本） |
+| `POST /ctrl/test/plan` `{terminal_id, plan}` 或 `{terminal_id, plans:[...]}` | 加回應計畫，依序比對、先符合先用 |
+| `GET`／`DELETE /ctrl/test/plan?terminal_id=` | 看／清計畫 |
+| `GET /ctrl/test/journal?terminal_id=&since=<seq>` | 紀錄：REST（原始 body、回覆、套用的計畫）、WS 收送、連線／斷線／ping 事件 |
+| `POST /ctrl/test/mark` `{terminal_id, label}` | 在紀錄插標記 |
+| `POST /ctrl/test/ws` `{terminal_id, action}` | `send`（`payload`）、`close`（`code`）、`terminate`、`pong`（`paused: true/false`） |
+| `GET /ctrl/test-sessions` | 不需 token，只列裝置與擁有者（Web UI 顯示「自動測試中」用） |
+
+計畫欄位：`api`（例 `payment/confirm`，`*`＝全部）、`mode`（`respond`／`delay`／`no_response`／`close`）、`status`、`body`（字串或 JSON，可用 `{{req.<欄位>}}` 帶入請求的值）、`headers`、`delay_ms`、`hold_ms`、`times`（預設 1，`-1`＝不限）、`match`（`{headers:{名稱:正規式|null}, body:{欄位:值}}`）。
+
+> ⚠️ 前面有 nginx 時，`close`／`no_response` 到裝置那邊會變成 nginx 的 502／504，不是斷線。
+
+紀錄裡不留 `Authorization` 的值（只記有沒有、長度、是否等於本伺服器發給它的 token），WS 網址的 `token`／`sign` 與 token API 回覆的 token 也遮掉。
+
+### 自我測試
+
+```sh
+node test/run-local.js                      # 本機：用假的 SQLite 起一份 server 再測（不需要 better-sqlite3）
+CTRL_TEST_TOKEN=... node test/selftest.js https://mock-jihan.ddns.net   # 對已部署的 server
+```
+
+請求照韌體的位元組格式送（`gplus_prod_select.c`），假裝置 ID 以 `99` 開頭。對共用 server 預設跳過「全部裝置 fault」那項（會短暫影響真的裝置），要測加 `--allow-global-fault`。每次部署後跑一次。

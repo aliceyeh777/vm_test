@@ -12,7 +12,7 @@ router.post('/', (req, res) => {
 
   upsertTerminal(imei);
 
-  if (fi.applyFault(res, 'batch')) return;
+  if (fi.applyFault(res, 'batch', imei)) return;
 
   const response = { result: 0, message: 'batch accepted' };
   logApi(imei, 'batch', req.path, body, response, 200);

@@ -23,7 +23,7 @@ router.post('/', (req, res) => {
 
   upsertTerminal(imei);
 
-  if (fi.applyFault(res, 'confirm')) return;
+  if (fi.applyFault(res, 'confirm', imei)) return;
 
   const mode = rejectNext.get(imei);
   if (mode) {
@@ -51,7 +51,7 @@ router.post('/', (req, res) => {
   logApi(imei, 'confirm', req.path, body, response, 200);
   logTransaction(imei, paymentId, 'confirm', body.price || 0, 'success');
   console.log(`[HTTPS] confirm OK  ${imei}  payment_id=${paymentId}`);
-  fi.sendResponse(res, 'confirm', response);
+  fi.sendResponse(res, 'confirm', response, imei);
 });
 
 module.exports = router;

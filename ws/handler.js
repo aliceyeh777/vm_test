@@ -1,4 +1,5 @@
 const { logWs } = require('../db');
+const testSession = require('../test-session');
 
 // imei → WebSocket client
 const clients = new Map();
@@ -29,6 +30,7 @@ function init(wss) {
     // Debug: log raw URL so we can diagnose Railway proxy behavior
     console.log(`[WS] Connected: imei=${imei}  url=${req.url}  host=${req.headers.host}`);
     clients.set(imei, ws);
+    testSession.journalWsEvent(imei, 'connect', { url: testSession.maskSecrets(req.url) });
 
     ws.on('message', (data, isBinary) => {
       if (isBinary) {
@@ -39,6 +41,7 @@ function init(wss) {
       }
 
       const raw = data.toString();
+      testSession.journalWs(imei, 'recv', raw);
       let msg;
       try {
         msg = JSON.parse(raw);
@@ -64,13 +67,18 @@ function init(wss) {
       }
     });
 
-    ws.on('ping', () => {
-      // 'ws' library auto-responds with Pong; just log it
-      console.log(`[WS] Ping from ${imei}`);
+    ws.on('ping', (data) => {
+      // autoPong is off (server.js): answer here, same payload as the library
+      // would, unless an automated test has paused pongs for this terminal
+      const paused = testSession.isPongPaused(imei);
+      console.log(`[WS] Ping from ${imei}${paused ? ' (pong paused by test)' : ''}`);
+      testSession.journalWsEvent(imei, 'ping', { pong_sent: !paused });
+      if (!paused) ws.pong(data);
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       console.log(`[WS] Disconnected: ${imei}`);
+      testSession.journalWsEvent(imei, 'disconnect', { code });
       // Only remove from map if this socket is still the current one.
       // If a newer connection already replaced it, deleting here would
       // wrongly evict the live connection (race condition on rapid reconnect).
@@ -95,6 +103,7 @@ function pushToTerminal(imei, type, extra = {}) {
   const payload = { type, ...extra };
   ws.send(JSON.stringify(payload));
   logWs(imei, 'send', type, payload);
+  testSession.journalWs(imei, 'send', JSON.stringify(payload));
   console.log(`[WS] SEND → ${imei}  type=${type}`);
   return true;
 }
@@ -107,6 +116,7 @@ function broadcast(type, extra = {}) {
     if (ws.readyState === 1) {
       ws.send(payload);
       logWs(imei, 'send', type, { type, ...extra });
+      testSession.journalWs(imei, 'send', payload);
       count++;
     }
   }
@@ -117,4 +127,8 @@ function getConnectedTerminals() {
   return [...clients.keys()];
 }
 
-module.exports = { init, pushToTerminal, broadcast, getConnectedTerminals };
+function getClient(imei) {
+  return clients.get(imei) || null;
+}
+
+module.exports = { init, pushToTerminal, broadcast, getConnectedTerminals, getClient };

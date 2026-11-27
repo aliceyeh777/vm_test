@@ -17,7 +17,7 @@ router.post('/', (req, res) => {
 
   upsertTerminal(imei);
 
-  if (fi.applyFault(res, 'product')) return;
+  if (fi.applyFault(res, 'product', imei)) return;
 
   // Track latest product selection for this terminal
   latestProduct.set(imei, { payment_id: paymentId, column, price, at: Date.now() });
@@ -25,7 +25,7 @@ router.post('/', (req, res) => {
   const response = { payment_id: paymentId, press_count: -1 };
   logApi(imei, 'product', req.path, body, response, 200);
   console.log(`[HTTPS] product  ${imei}  payment_id=${paymentId}  col=${column}  price=${price}`);
-  fi.sendResponse(res, 'product', response);
+  fi.sendResponse(res, 'product', response, imei);
 
   // Notify browser via SSE
   const sseEmit = req.app.locals.sseEmit;

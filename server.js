@@ -13,6 +13,7 @@ const confirmRoute = require('./routes/confirm');
 const faultRoute = require('./routes/fault');
 const otaAdminRoute = require('./routes/ota-admin');
 const otaDownloadRoute = require('./routes/ota-download');
+const testSession = require('./test-session');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -32,7 +33,8 @@ const VERSION = getVersion();
 const DEPLOY_TIME = new Date().toISOString();
 console.log(`Version: ${VERSION}  deployed: ${DEPLOY_TIME}`);
 
-app.use(express.json());
+// rawBody: the test journal keeps the bytes the terminal actually sent
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // SIM7500 sends "Connection: Keep-Alive" and expects the TCP connection to stay
@@ -46,6 +48,9 @@ app.use((req, res, next) => {
 });
 
 // ─── HTTPS Mock APIs ─────────────────────────────────────────────────────────
+// Terminals under an automated test session are answered from their test
+// plans first; every other terminal goes straight to the normal routes.
+app.use('/api/v1/terminal', testSession.middleware);
 app.use('/api/v1/terminal', routes);
 
 // ─── OTA firmware download (device fetches the image here) ───────────────────
@@ -126,6 +131,16 @@ app.get('/ctrl/confirm-reject/:imei', (req, res) => {
 // Fault injection control
 app.use('/ctrl/fault', faultRoute);
 
+// Automated test sessions (needs X-Test-Token; see test-session.js)
+app.use('/ctrl/test', testSession.createRouter({
+  wsHandler,
+  getVersion: () => ({ version: VERSION, deploy_time: DEPLOY_TIME }),
+}));
+app.get('/ctrl/test-sessions', (_req, res) => {
+  // Read-only list for the Web UI (no token): which terminals are under test
+  res.json(testSession.listSessionsPublic());
+});
+
 // ─── SSE: real-time events to browser ────────────────────────────────────────
 const sseClients = new Set();
 
@@ -161,7 +176,8 @@ app.locals.sseEmit = sseEmit;
 const server = http.createServer(app);
 
 // WebSocket server shares the same HTTP server (same port)
-const wss = new WebSocketServer({ server });
+// autoPong off: ws/handler.js answers pings itself so a test can pause pongs
+const wss = new WebSocketServer({ server, autoPong: false });
 
 // Railway's proxy normalizes header names to Title-Case:
 //   upgrade: websocket  →  Upgrade: websocket

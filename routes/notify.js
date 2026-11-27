@@ -12,12 +12,12 @@ router.post('/', (req, res) => {
 
   upsertTerminal(imei);
 
-  if (fi.applyFault(res, 'notify')) return;
+  if (fi.applyFault(res, 'notify', imei)) return;
 
   const response = { result: 0, message: 'notify accepted' };
   logApi(imei, 'notify', req.path, body, response, 200);
   console.log(`[HTTPS] notify  ${imei}  payment_id=${body.payment_id || '-'}`);
-  fi.sendResponse(res, 'notify', response);
+  fi.sendResponse(res, 'notify', response, imei);
 });
 
 module.exports = router;
