@@ -1,6 +1,8 @@
 // Run the server in this process with a stubbed database, then run the
 // self-test against it.
 //   node test/run-local.js
+//   node test/run-local.js --serve     only serve; prints "LISTENING <port> <token>"
+//                                      (used by the EW-7712 tool's offline tests)
 // Uses a random free port and a throw-away test token.
 
 const Module = require('module');
@@ -32,6 +34,10 @@ function freePort() {
   process.env.DB_PATH = path.join(os.tmpdir(), `mock-jihan-selftest-${process.pid}`, 'mock.db');
   require('../server');
   await new Promise(r => setTimeout(r, 300));
+  if (process.argv.includes('--serve')) {
+    console.log(`LISTENING ${port} ${process.env.CTRL_TEST_TOKEN}`);
+    return;
+  }
   const { run } = require('./selftest');
   const failed = await run({
     base: `http://127.0.0.1:${port}`,
