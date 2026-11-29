@@ -23,6 +23,30 @@ function fakeImei() {
 }
 
 // One firmware-style request on its own connection.
+// GET a path the way the firmware fetches an image: no Authorization, no body.
+function rawGet(base, path, { timeoutMs = 20000 } = {}) {
+  const u = new URL(base);
+  const secure = u.protocol === 'https:';
+  const port = Number(u.port) || (secure ? 443 : 80);
+  const req = `GET ${path} HTTP/1.1\r\nHost: ${u.hostname}\r\nConnection: close\r\n\r\n`;
+  return new Promise((resolve) => {
+    const chunks = [];
+    const sock = secure
+      ? tls.connect({ host: u.hostname, port, servername: u.hostname })
+      : net.connect({ host: u.hostname, port });
+    const timer = setTimeout(() => sock.destroy(), timeoutMs);
+    sock.on('data', (d) => chunks.push(d));
+    sock.on('close', () => {
+      clearTimeout(timer);
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const m = raw.match(/^HTTP\/1\.1 (\d{3})/);
+      resolve({ status: m ? Number(m[1]) : null, body: raw.slice(raw.indexOf('\r\n\r\n') + 4) });
+    });
+    sock.on('error', () => {});
+    sock.write(req);
+  });
+}
+
 function rawRequest(base, apiPath, bodyObj, { token = 'selftest-token', timeoutMs = 20000 } = {}) {
   const u = new URL(base);
   const secure = u.protocol === 'https:';
@@ -195,6 +219,23 @@ async function main({ base, token, allowGlobalFault = false, local = false }) {
     check('journal hides the Authorization value', httpE?.headers?.authorization === '***' && httpE?.auth?.present === true && httpE?.auth?.length === 'selftest-token'.length, JSON.stringify(httpE?.auth));
     const notA = (await ctrl('GET', `/ctrl/test/journal?terminal_id=${B}`)).status;
     check('no journal for a terminal without a session', notA === 404, `status=${notA}`);
+
+    // ── 10b. firmware download under test ────────────────────────────────
+    c = await ctrl('POST', '/ctrl/test/mark', { terminal_id: A, label: 'selftest-ota' });
+    const otaSeq = c.json?.seq;
+    r = await rawGet(base, `/ota/t/${A}/EW7712ACL_9.999.bin`);
+    check('ota download under test: 404 without a plan', r.status === 404, `status=${r.status}`);
+    await ctrl('POST', '/ctrl/test/plan', { terminal_id: A, plan: { api: 'ota_download', status: 200, body: 'not-an-image' } });
+    r = await rawGet(base, `/ota/t/${A}/EW7712ACL_9.999.bin`);
+    c = await ctrl('GET', `/ctrl/test/journal?terminal_id=${A}&since=${otaSeq}`);
+    const otaE = (c.json?.entries || []).filter(e => e.kind === 'http' && e.api === 'ota_download');
+    check('ota download under test: journaled and answered from the plan',
+      r.status === 200 && otaE.length === 2 && otaE[0].path.endsWith('EW7712ACL_9.999.bin'),
+      `status=${r.status} journaled=${otaE.length}`);
+    r = await rawGet(base, `/ota/t/${B}/x.bin`);
+    c = await ctrl('GET', `/ctrl/test/journal?terminal_id=${A}&since=${otaSeq}`);
+    check('ota download for a terminal without a session: 404, not journaled',
+      r.status === 404 && (c.json?.entries || []).filter(e => e.api === 'ota_download').length === 2, `status=${r.status}`);
 
     // ── 11. faults: all-terminal fault skips the terminal under test ───────
     if (allowGlobalFault) {

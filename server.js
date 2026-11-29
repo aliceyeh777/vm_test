@@ -56,6 +56,7 @@ app.use('/api/v1/terminal', routes);
 // ─── OTA firmware download (device fetches the image here) ───────────────────
 // Public, no auth — mounted outside /api/v1/terminal because the firmware GETs
 // the raw image over AT+CHTTPS with no Authorization header.
+app.use('/ota/t/:tid', testSession.fotaDownload);
 app.use('/ota', otaDownloadRoute);
 
 // ─── OTA admin (upload / arm / trigger, used by the web UI) ──────────────────

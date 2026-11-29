@@ -195,7 +195,7 @@ function middleware(req, res, next) {
   const s = imei ? getSession(imei) : null;
   if (!s) return next();
 
-  const api = apiName(req);
+  const api = req.testApi || apiName(req);
   const plan = takePlan(s, api, req);
   const entry = journal(imei, {
     kind: 'http',
@@ -245,6 +245,20 @@ function middleware(req, res, next) {
     if (typeof body === 'string') return res.type(plan.content_type || 'application/json').send(body);
     return res.json(body);
   }, delay);
+}
+
+// ─── Firmware download under test ───────────────────────────────────────────
+// GET /ota/t/<terminal_id>/<file>: a firmware URL a test hands out in a
+// firmware_update answer. The download is journaled as api "ota_download"
+// for that terminal's session and answered from its plans; without a plan
+// it is 404, so a terminal that downloads by mistake never gets an image.
+// Unknown terminals (no session) get 404 and nothing is recorded.
+function fotaDownload(req, res) {
+  const imei = req.params.tid;
+  if (!getSession(imei)) return res.status(404).type('text/plain').send('no test session');
+  req.body = { terminal_id: imei };
+  req.testApi = 'ota_download';
+  return middleware(req, res, () => res.status(404).type('text/plain').send('no firmware for this test'));
 }
 
 // ─── WebSocket hooks (called from ws/handler.js) ────────────────────────────
@@ -430,6 +444,7 @@ function listSessionsPublic() {
 
 module.exports = {
   middleware,
+  fotaDownload,
   maskSecrets,
   listSessionsPublic,
   createRouter,
