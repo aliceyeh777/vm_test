@@ -1,7 +1,7 @@
 // Run the server in this process with a stubbed database, then run the
 // self-test against it.
 //   node test/run-local.js
-//   node test/run-local.js --serve     only serve; prints "LISTENING <port> <token>"
+//   node test/run-local.js --serve     only serve; prints "LISTENING <port> <token> <direct TLS port>"
 //                                      (used by the EW-7712 tool's offline tests)
 // Uses a random free port and a throw-away test token.
 
@@ -46,7 +46,8 @@ function freePort() {
   require('../server');
   await new Promise(r => setTimeout(r, 300));
   if (process.argv.includes('--serve')) {
-    console.log(`LISTENING ${port} ${process.env.CTRL_TEST_TOKEN}`);
+    // the direct TLS listener's port last; "-" when openssl was missing
+    console.log(`LISTENING ${port} ${process.env.CTRL_TEST_TOKEN} ${process.env.DIRECT_TLS_LISTENING || '-'}`);
     return;
   }
   const { run } = require('./selftest');
