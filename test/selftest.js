@@ -24,11 +24,13 @@ function fakeImei() {
 
 // One firmware-style request on its own connection.
 // GET a path the way the firmware fetches an image: no Authorization, no body.
-function rawGet(base, path, { timeoutMs = 20000 } = {}) {
+// absolute: the target in absolute form, as the firmware writes it (gplus_fota.c)
+function rawGet(base, path, { timeoutMs = 20000, absolute = false } = {}) {
   const u = new URL(base);
   const secure = u.protocol === 'https:';
   const port = Number(u.port) || (secure ? 443 : 80);
-  const req = `GET ${path} HTTP/1.1\r\nHost: ${u.hostname}\r\nConnection: close\r\n\r\n`;
+  const target = absolute ? `${u.protocol}//${u.host}${path}` : path;
+  const req = `GET ${target} HTTP/1.1\r\nHost: ${u.hostname}\r\nConnection: close\r\n\r\n`;
   return new Promise((resolve) => {
     const chunks = [];
     // the firmware does not check the certificate either
@@ -245,8 +247,8 @@ async function main({ base, token, allowGlobalFault = false, local = false, dire
       const rawHead = 'HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n'
         + 'Content-Length: {{body_length+10}}\r\n\r\n';
       await ctrl('POST', '/ctrl/test/plan', { terminal_id: A, plan: { api: 'ota_download', mode: 'raw', raw_head: rawHead, body: 'abcdef' } });
-      r = await rawGet(direct, `/ota/t/${A}/EW7712ACL_9.999.bin`);
-      check('direct: raw response sent byte for byte (Content-Length 10 over the body)',
+      r = await rawGet(direct, `/ota/t/${A}/EW7712ACL_9.999.bin`, { absolute: true });
+      check('direct: raw response sent byte for byte (Content-Length 10 over the body; absolute-form target)',
         r.raw === rawHead.replace('{{body_length+10}}', '16') + 'abcdef', JSON.stringify(r.raw));
 
       const second = 'HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\n\r\n{}';

@@ -208,6 +208,11 @@ if (process.env.DIRECT_TLS_PORT) {
     key: fs.readFileSync(process.env.DIRECT_TLS_KEY),
   });
   const direct = https.createServer(readCert(), (req, res) => {
+    // the firmware writes the target in absolute form ("GET https://host/path"); nginx
+    // turns that into a path, here it is done before routing
+    if (/^https?:\/\//i.test(req.url)) {
+      try { const u = new URL(req.url); req.url = u.pathname + u.search; } catch (_) { /* left as is: 404 */ }
+    }
     if (!req.url.startsWith('/ota/')) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       return res.end('not served on this host');
