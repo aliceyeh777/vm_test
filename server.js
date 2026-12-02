@@ -1,5 +1,7 @@
 require('dotenv').config();
 const http = require('http');
+const https = require('https');
+const fs = require('fs');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const path = require('path');
@@ -190,6 +192,38 @@ wss.on('headers', (headers) => {
 });
 
 wsHandler.init(wss);
+
+// ─── Direct TLS listener (test aid) ─────────────────────────────────────────
+// nginx answers a broken upstream response with a clean one of its own, so a
+// test that must hand the terminal a broken firmware download (wrong or
+// missing Content-Length, two responses in one) gives it a URL on a host that
+// nginx passes through untouched (stream, by SNI) to this listener. Only /ota/
+// is served here. Off unless DIRECT_TLS_PORT is set; DIRECT_TLS_CERT and
+// DIRECT_TLS_KEY are PEM paths, read again every 12 h so a renewed
+// certificate is picked up without a restart.
+const DIRECT_TLS_RELOAD_MS = 12 * 3600 * 1000;
+if (process.env.DIRECT_TLS_PORT) {
+  const readCert = () => ({
+    cert: fs.readFileSync(process.env.DIRECT_TLS_CERT),
+    key: fs.readFileSync(process.env.DIRECT_TLS_KEY),
+  });
+  const direct = https.createServer(readCert(), (req, res) => {
+    if (!req.url.startsWith('/ota/')) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      return res.end('not served on this host');
+    }
+    app(req, res);
+  });
+  setInterval(() => {
+    try { direct.setSecureContext(readCert()); }
+    catch (e) { console.error(`[DIRECT] certificate reload failed: ${e.message}`); }
+  }, DIRECT_TLS_RELOAD_MS).unref();
+  const host = process.env.DIRECT_TLS_HOST || '127.0.0.1';
+  direct.listen(Number(process.env.DIRECT_TLS_PORT), host, () => {
+    console.log(`  Direct TLS : https://${host}:${direct.address().port}/ota/ (no proxy in front)`);
+    process.env.DIRECT_TLS_LISTENING = String(direct.address().port);
+  });
+}
 
 server.listen(PORT, () => {
   console.log(`

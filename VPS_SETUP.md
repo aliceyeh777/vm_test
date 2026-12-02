@@ -113,6 +113,74 @@ nginx -t && systemctl reload nginx
 
 ---
 
+### 443 依主機名稱分流（壞掉的 FOTA 下載測試用）
+
+nginx（http）會把上游壞掉的回應整理成正常的回應（缺 Content-Length、一個回應夾兩個、只有 header 都會被重組或擋掉），裝置看不到。韌體的 FOTA 下載固定連 443（`gplus_fota.c` `chttps_open(host, 443)`），網址帶 port 也沒用，所以改成 443 由 nginx `stream` 先看 SNI（SIM7500 的 CHTTPS 有送 SNI，已用 SIMCom 測試主機驗過）：
+
+```
+443 ─ nginx stream（ssl_preread，不解 TLS）
+        ├─ fota.147-182-172-24.sslip.io ─→ 127.0.0.1:3442（去掉 PROXY header）─→ Node 直連 TLS 127.0.0.1:3443（只服務 /ota/）
+        └─ 其他（mock-jihan、simcom、sslip）─→ 127.0.0.1:8443 nginx http（proxy_protocol，log 照樣是裝置 IP）
+```
+
+自動測試在 firmware_update 回的網址用 `https://fota.147-182-172-24.sslip.io/ota/t/<terminal_id>/<file>`，回應用 plan 的 `raw` 模式（`test-session.js`）。
+
+**設定步驟**（先備份；改 443 時各服務只在 reload 那一下受影響，已連上的 WebSocket 留在舊 worker 直到斷線）：
+
+```bash
+tar czf /root/nginx-bak-$(date +%Y%m%d-%H%M).tgz /etc/nginx /opt/mock-jihan/.env
+apt install libnginx-mod-stream                       # 會放 modules-enabled/50-mod-stream.conf
+certbot certonly --nginx -d fota.147-182-172-24.sslip.io   # 走 port 80，不碰 443
+
+# Node 直連 listener（.env 沒設就不開）
+cat >> /opt/mock-jihan/.env <<'X'
+DIRECT_TLS_PORT=3443
+DIRECT_TLS_CERT=/etc/letsencrypt/live/fota.147-182-172-24.sslip.io/fullchain.pem
+DIRECT_TLS_KEY=/etc/letsencrypt/live/fota.147-182-172-24.sslip.io/privkey.pem
+X
+pm2 restart mock-jihan && ss -ltn | grep 3443
+```
+
+`/etc/nginx/stream.conf`，在 `/etc/nginx/nginx.conf` 最外層（`http { }` 之外）加 `include /etc/nginx/stream.conf;`：
+
+```nginx
+stream {
+    map $ssl_preread_server_name $edx_443_upstream {
+        fota.147-182-172-24.sslip.io  127.0.0.1:3442;
+        default                       127.0.0.1:8443;
+    }
+    server {
+        listen 443;
+        ssl_preread on;
+        proxy_pass $edx_443_upstream;
+        proxy_protocol on;
+    }
+    # Node 不讀 PROXY header，這一層把它去掉
+    server {
+        listen 127.0.0.1:3442 proxy_protocol;
+        proxy_pass 127.0.0.1:3443;
+    }
+}
+```
+
+`sites-available/mock-jihan` 與 `sites-available/simcom-test` 的 443 server 區塊：
+
+```nginx
+    listen 127.0.0.1:8443 ssl proxy_protocol;     # 原本 listen 443 ssl;
+    set_real_ip_from 127.0.0.1;
+    real_ip_header proxy_protocol;
+```
+
+```bash
+nginx -t && systemctl reload nginx
+```
+
+**驗證**：`curl https://mock-jihan.ddns.net/ctrl/version`、`curl https://simcom.147-182-172-24.sslip.io/ok`、`tail /var/log/nginx/tls.log` 的來源 IP 不是 127.0.0.1、`curl https://fota.147-182-172-24.sslip.io/ota/x/y` 回 404、`CTRL_TEST_TOKEN=... node test/selftest.js https://mock-jihan.ddns.net --direct https://fota.147-182-172-24.sslip.io`，再看線上裝置的 WebSocket 與 REST 正常。
+
+**還原**：解開備份的 tgz 蓋回 `/etc/nginx`，`nginx -t && systemctl reload nginx`。
+
+**certbot 續期**：三個舊憑證和 fota 都走 port 80 的 nginx 驗證，443 改成 stream 不影響；Node 每 12 小時重讀憑證檔。
+
 ## Cloudflare Tunnel（第二條對外入口）
 
 除了 nginx + DDNS 之外，VPS 上還跑了一條 **Cloudflare Quick Tunnel**，由 pm2 管理（程序名 `cloudflare-tunnel`），把 `http://localhost:3000` 直接對外暴露成一個 `*.trycloudflare.com` 網址。

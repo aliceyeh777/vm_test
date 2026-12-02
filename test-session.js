@@ -17,6 +17,7 @@
 // tool detects that by comparing /ctrl/version deploy_time.
 
 const crypto = require('crypto');
+const fs = require('fs');
 const { Router } = require('express');
 
 const DEFAULT_TTL_S = 600;
@@ -86,7 +87,7 @@ function publicSession(s) {
 
 // ─── Plans ──────────────────────────────────────────────────────────────────
 
-const PLAN_MODES = new Set(['respond', 'delay', 'no_response', 'close']);
+const PLAN_MODES = new Set(['respond', 'delay', 'no_response', 'close', 'raw']);
 
 // API name = path under /api/v1/terminal, e.g. 'payment/confirm', 'status'
 function apiName(req) {
@@ -133,6 +134,11 @@ function validatePlan(p) {
   const mode = p.mode || 'respond';
   if (!PLAN_MODES.has(mode)) return `unknown mode: ${mode}`;
   if (mode === 'respond' && !Number.isInteger(p.status)) return 'respond needs an integer status';
+  if (mode === 'raw') {
+    if (typeof p.raw_head !== 'string') return 'raw needs raw_head (status line and headers, CRLF, blank line)';
+    if (p.body_file_id != null && !Number.isInteger(p.body_file_id)) return 'body_file_id must be an OTA file id';
+    if (p.body_bytes != null && !(Number.isInteger(p.body_bytes) && p.body_bytes >= 0)) return 'body_bytes must be >= 0';
+  }
   if (p.times != null && !(Number.isInteger(p.times) && (p.times > 0 || p.times === -1))) return 'times must be a positive integer or -1';
   if (p.delay_ms != null && !(Number.isFinite(p.delay_ms) && p.delay_ms >= 0)) return 'delay_ms must be >= 0';
   return null;
@@ -235,6 +241,10 @@ function middleware(req, res, next) {
     setTimeout(next, delay);
     return;
   }
+  if (mode === 'raw') {
+    setTimeout(() => sendRaw(req, plan, entry), delay);
+    return;
+  }
   // respond
   setTimeout(() => {
     if (res.writableEnded || req.socket.destroyed) return;
@@ -245,6 +255,69 @@ function middleware(req, res, next) {
     if (typeof body === 'string') return res.type(plan.content_type || 'application/json').send(body);
     return res.json(body);
   }, delay);
+}
+
+// ─── Raw responses ──────────────────────────────────────────────────────────
+// mode 'raw' writes bytes straight to the socket, so a test can send what an
+// HTTP library refuses to: a wrong or missing Content-Length, a wrong
+// Content-Type, headers only, or two responses in one. Behind nginx (http)
+// these are cleaned up before the terminal sees them; the direct TLS listener
+// (server.js) passes them through untouched.
+//   raw_head      status line + headers + blank line, as sent. {{body_length}},
+//                 {{body_length+N}} and {{body_length-N}} become numbers.
+//   body_file_id  body = that uploaded OTA image, or
+//   body_b64 / body  body given in the plan (base64 / text)
+//   body_bytes    send only the first N bytes of the body
+//   raw_tail      bytes after the body (e.g. a second response)
+//   after         'close' (default: end the connection) or 'hold' (leave it
+//                 open for hold_ms, then drop it)
+// The body is paced by the OTA download throttle when one is set.
+const RAW_TICK_MS = 100;
+
+function rawBody(plan) {
+  let body = Buffer.alloc(0);
+  if (plan.body_file_id != null) {
+    const f = require('./db').getOtaFile(plan.body_file_id);
+    if (f && fs.existsSync(f.stored_path)) body = fs.readFileSync(f.stored_path);
+  } else if (typeof plan.body_b64 === 'string') {
+    body = Buffer.from(plan.body_b64, 'base64');
+  } else if (typeof plan.body === 'string') {
+    body = Buffer.from(plan.body, 'utf8');
+  }
+  if (plan.body_bytes != null) body = body.subarray(0, plan.body_bytes);
+  return body;
+}
+
+function fillLength(text, len) {
+  return text.replace(/\{\{body_length(?:([+-])(\d+))?\}\}/g,
+    (_, sign, n) => String(sign ? (sign === '+' ? len + Number(n) : len - Number(n)) : len));
+}
+
+function sendRaw(req, plan, entry) {
+  const sock = req.socket;
+  if (sock.destroyed) return;
+  const body = rawBody(plan);
+  const head = Buffer.from(fillLength(plan.raw_head, body.length), 'latin1');
+  const tail = Buffer.from(fillLength(plan.raw_tail || '', body.length), 'latin1');
+  const data = Buffer.concat([head, body, tail]);
+  const bps = require('./routes/ota-download').getThrottle();
+  const perTick = bps > 0 ? Math.max(1, Math.round(bps * RAW_TICK_MS / 1000)) : data.length;
+  let sent = 0;
+  const done = () => {
+    if (entry) entry.raw = { bytes_planned: data.length, bytes_sent: sent, body_bytes: body.length };
+    if (sock.destroyed) return;
+    if (plan.after === 'hold') setTimeout(() => sock.destroy(), plan.hold_ms || DEFAULT_HOLD_MS);
+    else sock.end();
+  };
+  const tick = () => {
+    if (sock.destroyed) return done();
+    const n = Math.min(perTick, data.length - sent);
+    sock.write(data.subarray(sent, sent + n));
+    sent += n;
+    if (sent >= data.length) return done();
+    setTimeout(tick, RAW_TICK_MS);
+  };
+  tick();
 }
 
 // ─── Firmware download under test ───────────────────────────────────────────

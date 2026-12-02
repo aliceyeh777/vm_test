@@ -31,8 +31,9 @@ function rawGet(base, path, { timeoutMs = 20000 } = {}) {
   const req = `GET ${path} HTTP/1.1\r\nHost: ${u.hostname}\r\nConnection: close\r\n\r\n`;
   return new Promise((resolve) => {
     const chunks = [];
+    // the firmware does not check the certificate either
     const sock = secure
-      ? tls.connect({ host: u.hostname, port, servername: u.hostname })
+      ? tls.connect({ host: u.hostname, port, servername: u.hostname, rejectUnauthorized: false })
       : net.connect({ host: u.hostname, port });
     const timer = setTimeout(() => sock.destroy(), timeoutMs);
     sock.on('data', (d) => chunks.push(d));
@@ -40,7 +41,7 @@ function rawGet(base, path, { timeoutMs = 20000 } = {}) {
       clearTimeout(timer);
       const raw = Buffer.concat(chunks).toString('utf8');
       const m = raw.match(/^HTTP\/1\.1 (\d{3})/);
-      resolve({ status: m ? Number(m[1]) : null, body: raw.slice(raw.indexOf('\r\n\r\n') + 4) });
+      resolve({ status: m ? Number(m[1]) : null, body: raw.slice(raw.indexOf('\r\n\r\n') + 4), raw });
     });
     sock.on('error', () => {});
     sock.write(req);
@@ -104,7 +105,7 @@ function rawRequest(base, apiPath, bodyObj, { token = 'selftest-token', timeoutM
 
 function parseJson(s) { try { return JSON.parse(s); } catch { return null; } }
 
-async function main({ base, token, allowGlobalFault = false, local = false }) {
+async function main({ base, token, allowGlobalFault = false, local = false, direct = null }) {
   const results = [];
   const check = (name, ok, detail = '') => {
     results.push({ name, ok: !!ok, detail });
@@ -237,6 +238,36 @@ async function main({ base, token, allowGlobalFault = false, local = false }) {
     check('ota download for a terminal without a session: 404, not journaled',
       r.status === 404 && (c.json?.entries || []).filter(e => e.api === 'ota_download').length === 2, `status=${r.status}`);
 
+    // ── 10c. raw download responses, through the direct TLS listener ─────
+    // Behind nginx a broken response is cleaned up, so the byte-exact checks
+    // run only against the direct listener (--direct, or the local one).
+    if (direct) {
+      const rawHead = 'HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n'
+        + 'Content-Length: {{body_length+10}}\r\n\r\n';
+      await ctrl('POST', '/ctrl/test/plan', { terminal_id: A, plan: { api: 'ota_download', mode: 'raw', raw_head: rawHead, body: 'abcdef' } });
+      r = await rawGet(direct, `/ota/t/${A}/EW7712ACL_9.999.bin`);
+      check('direct: raw response sent byte for byte (Content-Length 10 over the body)',
+        r.raw === rawHead.replace('{{body_length+10}}', '16') + 'abcdef', JSON.stringify(r.raw));
+
+      const second = 'HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\n\r\n{}';
+      await ctrl('POST', '/ctrl/test/plan', { terminal_id: A, plan: {
+        api: 'ota_download', mode: 'raw', body_b64: Buffer.from('xyz').toString('base64'), body_bytes: 2,
+        raw_head: 'HTTP/1.1 200 OK\r\nContent-Length: {{body_length}}\r\n\r\n', raw_tail: second } });
+      r = await rawGet(direct, `/ota/t/${A}/EW7712ACL_9.999.bin`);
+      check('direct: two responses in one, body cut to body_bytes',
+        r.raw === 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nxy' + second, JSON.stringify(r.raw));
+
+      c = await ctrl('GET', `/ctrl/test/journal?terminal_id=${A}&since=${otaSeq}`);
+      const rawE = (c.json?.entries || []).filter(e => e.api === 'ota_download' && e.raw);
+      check('direct: raw responses journaled with bytes sent',
+        rawE.length === 2 && rawE[1].raw.bytes_sent === rawE[1].raw.bytes_planned, JSON.stringify(rawE.map(e => e.raw)));
+
+      r = await rawGet(direct, '/ctrl/version');
+      check('direct: only /ota/ is served', r.status === 404, `status=${r.status}`);
+    } else {
+      console.log('SKIP  raw download responses (no direct TLS listener given; use --direct <url>)');
+    }
+
     // ── 11. faults: all-terminal fault skips the terminal under test ───────
     if (allowGlobalFault) {
       await ctrl('POST', '/ctrl/fault', { route: 'confirm', mode: '500' }, false);
@@ -326,10 +357,12 @@ if (require.main === module) {
   const base = process.argv[2];
   const token = process.env.CTRL_TEST_TOKEN;
   if (!base || !token) {
-    console.error('usage: CTRL_TEST_TOKEN=... node test/selftest.js <base_url> [--allow-global-fault]');
+    console.error('usage: CTRL_TEST_TOKEN=... node test/selftest.js <base_url> [--allow-global-fault] [--direct <url>]');
     process.exit(2);
   }
-  main({ base: base.replace(/\/+$/, ''), token, allowGlobalFault: process.argv.includes('--allow-global-fault') })
+  const di = process.argv.indexOf('--direct');
+  const direct = di > 0 && process.argv[di + 1] ? process.argv[di + 1].replace(/\/+$/, '') : null;
+  main({ base: base.replace(/\/+$/, ''), token, allowGlobalFault: process.argv.includes('--allow-global-fault'), direct })
     .then(f => process.exit(f ? 1 : 0))
     .catch(e => { console.error(e); process.exit(2); });
 }
