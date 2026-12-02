@@ -262,6 +262,12 @@ async function main({ base, token, allowGlobalFault = false, local = false, dire
       check('direct: raw responses journaled with bytes sent',
         rawE.length === 2 && rawE[1].raw.bytes_sent === rawE[1].raw.bytes_planned, JSON.stringify(rawE.map(e => e.raw)));
 
+      await ctrl('POST', '/ctrl/test/plan', { terminal_id: A, plan: {
+        api: 'ota_download', mode: 'raw', body_zero_bytes: 3000, raw_head: 'HTTP/1.1 200 OK\r\nContent-Length: {{body_length}}\r\n\r\n' } });
+      r = await rawGet(direct, `/ota/t/${A}/EW7712ACL_9.999.bin`);
+      check('direct: zero-filled body of body_zero_bytes',
+        r.raw === 'HTTP/1.1 200 OK\r\nContent-Length: 3000\r\n\r\n' + '\0'.repeat(3000), `length=${r.raw.length}`);
+
       r = await rawGet(direct, '/ctrl/version');
       check('direct: only /ota/ is served', r.status === 404, `status=${r.status}`);
     } else {
