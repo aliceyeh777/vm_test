@@ -43,8 +43,9 @@ router.post('/', (req, res) => {
   upsertTerminal(imei);
 
   // Default: nothing to update. Never emit null (device Hard-Faults on null).
+  // Like the real server, version stays "" unless an update is offered.
   const response = {
-    version: body.version || '0.000',
+    version: '',
     url: '',
     lte_version: '',
     lte_needs_update: false,
