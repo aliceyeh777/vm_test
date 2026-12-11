@@ -22,6 +22,7 @@ mock-jihan-server/
 │   ├── notify.js        ← POST /api/v1/terminal/collation/notify
 │   ├── batch.js         ← POST /api/v1/terminal/collation/batch
 │   ├── ota.js           ← POST /api/v1/terminal/firmware_update（依 armed 狀態回覆）
+│   ├── printer.js       ← POST /api/v1/terminal/printer/report（印表機報表，Edimax 假設的格式）
 │   ├── ota-admin.js     ← /ctrl/ota/*：上傳 / arm / trigger（Web UI 用）
 │   └── ota-download.js  ← GET /ota/download/:id：裝置下載韌體映像
 ├── ws/
@@ -165,6 +166,7 @@ CREATE TABLE ota_targets (
 | notify | `/collation/notify` | 每筆 CL / 現金交易後上傳 POS | `{ result: 0 }` |
 | batch | `/collation/batch` | 每日批量對帳 | `{ result: 0 }` |
 | ota | `/firmware_update` | 開機 / WS 觸發 FOTA 查詢 | 依 armed 狀態回 `needs_update`+`url`（Ameba）或 `lte_needs_update`+`lte_url`（LTE 模組）；未 arm 時全為 false。詳見「OTA 測試」 |
+| printer | `/printer/report` | 印表機報表上傳（EW-7717ACH，格式為 Edimax 假設，等雲端規格；欄位見韌體分支 `doc/PRINTER_REPORT_HANDOFF.md` §4） | 200 `{ result: 0 }`；格式不符回 400 `{ result: 1, errors: [...] }`；網頁「印表機報表」可看解碼後內容 |
 
 ---
 

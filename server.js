@@ -12,6 +12,7 @@ const routes = require('./routes');
 const wsHandler = require('./ws/handler');
 const productRoute = require('./routes/product');
 const confirmRoute = require('./routes/confirm');
+const printerRoute = require('./routes/printer');
 const faultRoute = require('./routes/fault');
 const otaAdminRoute = require('./routes/ota-admin');
 const otaDownloadRoute = require('./routes/ota-download');
@@ -129,6 +130,17 @@ app.post('/ctrl/confirm-reject', (req, res) => {
 // Get current reject mode for a terminal
 app.get('/ctrl/confirm-reject/:imei', (req, res) => {
   res.json({ mode: confirmRoute.getRejectMode(req.params.imei) });
+});
+
+// Printer reports received (newest first); text of one report by id
+app.get('/ctrl/printer/reports', (req, res) => {
+  const limit = parseInt(req.query.limit) || 30;
+  res.json(printerRoute.listReports(req.query.imei || null, limit));
+});
+app.get('/ctrl/printer/reports/:id', (req, res) => {
+  const r = printerRoute.getReport(parseInt(req.params.id));
+  if (!r) return res.status(404).json({ error: 'no such report' });
+  res.json(r);
 });
 
 // Fault injection control

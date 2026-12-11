@@ -11,5 +11,6 @@ router.use('/close',                  require('./close'));
 router.use('/collation/notify',       require('./notify'));
 router.use('/collation/batch',        require('./batch'));
 router.use('/firmware_update',        require('./ota'));
+router.use('/printer',                require('./printer'));
 
 module.exports = router;

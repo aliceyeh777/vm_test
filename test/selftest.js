@@ -141,6 +141,34 @@ async function main({ base, token, allowGlobalFault = false, local = false, dire
     j = parseJson(r.body);
     check('no session: confirm answers 200 balance 0', r.status === 200 && j && j.balance === 0, r.body.trim());
 
+    // ── 1b. printer report (format assumed by Edimax) ────────────────────
+    // two lines of a report: 73 + "ｶｲ 120" in JIS X 0201, and the end code 71 FF FE
+    const prnLines = [Buffer.from([0x73, 0xb6, 0xb2, 0x20, 0x31, 0x32, 0x30]), Buffer.from([0x71, 0xff, 0xfe])];
+    const prn = {
+      terminal_id: B, result: 'success', trigger: 'schedule', scheduled_at: '2026-12-11T05:12:34+09:00',
+      maker_code: '003', key_code: '7B89', complete: true,
+      received_at: '2026-12-11T05:12:40+09:00', time_synced: true,
+      line_count: 2, total_bytes: 10, lines: prnLines.map(b => b.toString('base64')),
+    };
+    r = await rawRequest(base, 'printer/report', prn);
+    j = parseJson(r.body);
+    check('printer: report accepted', r.status === 200 && j?.result === 0, `status=${r.status} ${r.body.trim()}`);
+    const prnList = await ctrl('GET', `/ctrl/printer/reports?imei=${B}`, null, false);
+    const prnId = prnList.json?.[0]?.id;
+    const prnFull = prnId ? (await ctrl('GET', `/ctrl/printer/reports/${prnId}`, null, false)).json : null;
+    check('printer: listed and decoded (half-width katakana, control line in hex)',
+      prnFull?.text?.[0] === 'ｶｲ 120' && prnFull?.text?.[1] === '[71] FF FE' && prnList.json[0].text === undefined,
+      JSON.stringify(prnFull?.text));
+    r = await rawRequest(base, 'printer/report', { ...prn, total_bytes: 11 });
+    j = parseJson(r.body);
+    check('printer: wrong total_bytes answered 400 with the reason', r.status === 400 && j?.errors?.some(e => e.includes('total_bytes')), r.body.trim());
+    r = await rawRequest(base, 'printer/report', { terminal_id: B, result: 'error', error_reason: 'vendor_unknown', trigger: 'boot' });
+    check('printer: error report accepted', r.status === 200, `status=${r.status}`);
+    await ctrl('POST', '/ctrl/fault', { route: 'printer', mode: '500', imei: B }, false);
+    r = await rawRequest(base, 'printer/report', prn);
+    await ctrl('POST', '/ctrl/fault', { route: 'printer', mode: null }, false);
+    check('printer: per-terminal fault 500', r.status === 500, `status=${r.status}`);
+
     // ── 2. token ─────────────────────────────────────────────────────────
     let c = await ctrl('GET', '/ctrl/test/sessions', null, false);
     check('test API refuses a call without token', c.status === 401 || c.status === 503, `status=${c.status}`);

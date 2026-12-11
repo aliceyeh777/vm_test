@@ -142,6 +142,16 @@
   <div id="ota-targets-list" style="font-size:12px">—</div>
 </div>
 
+<!-- Printer reports (full width) -->
+<div class="card" style="margin-top:16px">
+  <h2>印表機報表
+    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">POST /api/v1/terminal/printer/report（Edimax 假設的格式，等雲端規格）；只保留最近 30 份，重開伺服器就清掉</span>
+    <button onclick="refreshPrinter()" style="font-size:11px;padding:2px 8px;margin-left:6px">↻</button>
+  </h2>
+  <div id="printer-list" style="font-size:12px;margin-top:8px">—</div>
+  <pre id="printer-text" style="font-size:12px;max-height:360px;overflow:auto;background:#0d1117;padding:8px;display:none"></pre>
+</div>
+
 <!-- Live Log (full width, taller) -->
 <div class="card" style="margin-top:16px">
   <h2>Live Log — WS Messages
@@ -349,6 +359,12 @@ function initSSE() {
       refreshApiLog();
     }
 
+    if (ev.type === 'printer_report') {
+      appendLog('recv', `printer report ${ev.result}`, ev);
+      refreshPrinter();
+      refreshApiLog();
+    }
+
     if (ev.type === 'ota') {
       const who = ev.imei || ev.filename || '';
       appendLog('recv', `OTA ${ev.phase}`, ev);
@@ -442,6 +458,7 @@ const FAULT_ROUTES = [
   { key: 'confirm', label: 'confirm', desc: 'NFC / IC 卡扣款確認（失敗時裝置走取消流程）',           modes: ['500', 'timeout', 'big', 'split'] },
   { key: 'product', label: 'product', desc: '商品選擇時查詢價格（失敗時裝置回 standby）',            modes: ['500', 'timeout', 'big', 'split'] },
   { key: 'token',   label: 'token',   desc: '開機時取得授權 token（失敗時無法進入正常模式）',         modes: ['500', 'timeout'] },
+  { key: 'printer', label: 'printer', desc: '印表機報表上傳（失敗時裝置不重送）',                       modes: ['500', 'timeout', 'bad_json', 'close'] },
 ];
 
 // big / split: request succeeds; response is over 1024 B / header and body sent 0.8 s apart
@@ -635,6 +652,32 @@ async function refreshOta() {
         </div>`).join('');
 }
 
+// ── Printer reports ───────────────────────────────────────────────────────────
+function escText(t) {
+  return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+async function refreshPrinter() {
+  const list = await fetchJSON('/ctrl/printer/reports');
+  if (!list.length) { $('printer-list').textContent = '還沒有收到報表'; return; }
+  $('printer-list').innerHTML = '<table style="width:100%;border-collapse:collapse">' +
+    '<tr style="color:#889;text-align:left"><th>#</th><th>收到時間</th><th>terminal_id</th><th>結果</th><th>觸發</th><th>maker</th><th>鍵</th><th>行數</th><th>body</th><th>完整</th><th></th></tr>' +
+    list.map(r => `<tr><td>${r.id}</td><td>${escText(new Date(r.received).toLocaleString())}</td>` +
+      `<td>${escText(r.terminal_id)}</td>` +
+      `<td>${r.result === 'success' ? '成功' : '錯誤 ' + escText(r.error_reason || '')}</td>` +
+      `<td>${escText(r.trigger || '')}</td><td>${escText(r.maker_code || '')}</td><td>${escText(r.key_code || '')}</td>` +
+      `<td>${r.line_count ?? ''}</td><td>${r.body_bytes} B</td><td>${r.result === 'success' ? (r.complete ? '是' : '否') : ''}</td>` +
+      `<td>${r.result === 'success' ? `<button style="font-size:11px;padding:1px 6px" onclick="showPrinter(${r.id})">內容</button>` : ''}</td></tr>`).join('') +
+    '</table>';
+}
+
+async function showPrinter(id) {
+  const r = await fetchJSON(`/ctrl/printer/reports/${id}`);
+  const box = $('printer-text');
+  box.style.display = 'block';
+  box.textContent = `#${r.id}  ${r.terminal_id}  received_at=${r.received_at || ''}  scheduled_at=${r.scheduled_at || ''}  time_synced=${r.time_synced}\n\n` + r.text.join('\n');
+}
+
 // ── Version ───────────────────────────────────────────────────────────────────
 async function loadVersion() {
   const v = await fetchJSON('/ctrl/version');
@@ -646,6 +689,7 @@ async function loadVersion() {
 loadVersion();
 buildFaultTable();
 refreshAll();
+refreshPrinter();
 setInterval(refreshAll, 5000);
 initSSE();
 </script>

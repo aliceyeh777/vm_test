@@ -22,6 +22,7 @@ const ROUTE_CONFIG = {
   confirm: ['500', 'timeout', 'big', 'split'],
   product: ['500', 'timeout', 'big', 'split'],
   token:   ['500', 'timeout'],
+  printer: ['500', 'timeout', 'bad_json', 'close'],
 };
 
 function setFault(route, mode, imei) {
