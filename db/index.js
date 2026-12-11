@@ -141,12 +141,18 @@ function getAllTerminals() {
 
 // ─── OTA files ──────────────────────────────────────────────────────────────
 
+// owner_imei: the terminal whose one-terminal page (/<terminal_id>) uploaded the file;
+// null for uploads from the main control panel. Added after the table existed.
+if (!db.prepare(`PRAGMA table_info(ota_files)`).all().some(c => c.name === 'owner_imei')) {
+  db.exec(`ALTER TABLE ota_files ADD COLUMN owner_imei TEXT`);
+}
+
 function insertOtaFile(meta) {
   const info = db.prepare(`
     INSERT INTO ota_files
-      (filename, stored_path, size, sha256, kind, is_valid_ameba, target_version, img_len, checksum)
-    VALUES (@filename, @stored_path, @size, @sha256, @kind, @is_valid_ameba, @target_version, @img_len, @checksum)
-  `).run(meta);
+      (filename, stored_path, size, sha256, kind, is_valid_ameba, target_version, img_len, checksum, owner_imei)
+    VALUES (@filename, @stored_path, @size, @sha256, @kind, @is_valid_ameba, @target_version, @img_len, @checksum, @owner_imei)
+  `).run({ owner_imei: null, ...meta });
   return info.lastInsertRowid;
 }
 

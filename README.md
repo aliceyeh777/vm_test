@@ -132,7 +132,8 @@ CREATE TABLE ota_files (
   checksum       TEXT,            -- OTA1 checksum, hex（僅 ameba）
   download_count INTEGER DEFAULT 0,
   last_download_at TEXT,
-  uploaded_at    TEXT DEFAULT (datetime('now'))
+  uploaded_at    TEXT DEFAULT (datetime('now')),
+  owner_imei     TEXT             -- 從哪一台的單台頁（/<terminal_id>）上傳；主控台上傳為 NULL（後加，啟動時 ALTER TABLE 補上）
 );
 
 -- 每台裝置 armed 的 OTA 目標與進度（imei='*' 表示對所有裝置）
@@ -209,7 +210,8 @@ WebSocket 連線路徑：`ws://<host>/<IMEI>`
 **單台終端頁**：`https://<host>/<terminal_id>`（15 位數字，例 `/869853070021698`）是鎖定那一台的主控台，給 SQA 用，避免按到別人正在測的終端：
 - 商品選擇橫幅只跳那一台的；終端送 cancel 時橫幅改成「終端已取消」。按鈕（交易、系統控制、Log、firmware_update、buzzer）只推給那一台。
 - 錯誤模擬只設給那一台；某個 API 已被別台或「全部裝置」占用時，那一列鎖住不能改（錯誤模擬每個 API 只有一組）。
-- OTA 可上傳、arm 給這一台、觸發、disarm；沒有「arm→全部」和刪檔。印表機報表、API／WS 紀錄只列那一台。
+- OTA 只列從這一頁上傳的檔案（`ota_files.owner_imei`；主控台上傳的和別台頁面上傳的看不到），可上傳、arm 給這一台、觸發、disarm、刪自己的檔；沒有「arm→全部」。主控台照樣列全部，並標出是哪一台的頁面上傳的。
+- 印表機報表、API／WS 紀錄只列那一台。
 - 這頁不擋人：同一個伺服器的主控台照樣能操作所有終端，要隔離靠各用各的網址。
 
 ---

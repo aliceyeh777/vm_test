@@ -54,17 +54,23 @@ function fileToJson(f) {
     download_count: f.download_count,
     last_download_at: f.last_download_at,
     uploaded_at: f.uploaded_at,
+    owner_imei: f.owner_imei || null,
   };
 }
 
-// ─── POST /ctrl/ota/upload?name=EW7712ACL_v9.280.bin ─────────────────────────
+// ─── POST /ctrl/ota/upload?name=EW7712ACL_v9.280.bin[&owner=<terminal_id>] ──
 // Body is the raw binary firmware image (express.raw, see below).
+// owner: set by the one-terminal page, which lists only the files it uploaded.
 router.post('/upload', express.raw({ type: '*/*', limit: '32mb' }), (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length === 0) {
     return res.status(400).json({ error: 'empty body — send the .bin as the raw request body' });
   }
 
+  const owner = (req.query.owner || '').toString();
+  if (owner && !/^\d{15}$/.test(owner)) {
+    return res.status(400).json({ error: 'owner must be a 15-digit terminal_id' });
+  }
   const rawName = (req.query.name || req.headers['x-ota-filename'] || `ota_${Date.now()}.bin`).toString();
   const safeName = path.basename(rawName).replace(/[^\w.\-]/g, '_');
 
@@ -88,9 +94,10 @@ router.post('/upload', express.raw({ type: '*/*', limit: '32mb' }), (req, res) =
     target_version: versionFromFilename(safeName),
     img_len: hdr.img_len || null,
     checksum: hdr.checksum || null,
+    owner_imei: owner || null,
   });
 
-  console.log(`[OTA] uploaded #${id} ${safeName} (${buf.length}B, kind=${kind}, valid=${!!hdr.is_valid_ameba})`);
+  console.log(`[OTA] uploaded #${id} ${safeName} (${buf.length}B, kind=${kind}, valid=${!!hdr.is_valid_ameba}${owner ? `, owner=${owner}` : ''})`);
   res.json({ ok: true, file: fileToJson(getOtaFile(id)) });
 });
 
