@@ -178,6 +178,10 @@ if (LOCK) {
   $('page-title').textContent = `🛰 終端 ${LOCK}`;
   $('lock-note').style.display = 'block';
   $('fault-target-row').style.display = 'none';
+  // Lock the selector before the first refresh, which reads it to filter the logs
+  $('imei-select').innerHTML = `<option value="${LOCK}">${LOCK}</option>`;
+  $('imei-select').value = LOCK;
+  $('imei-select').disabled = true;
 }
 
 async function fetchJSON(url, opts) {
