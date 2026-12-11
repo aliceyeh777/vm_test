@@ -156,9 +156,10 @@ app.get('/ctrl/test-sessions', (_req, res) => {
   res.json(testSession.listSessionsPublic());
 });
 
-// One-terminal page for SQA: https://<host>/<terminal_id> shows and acts on that terminal only
+// One-terminal page for SQA: https://<host>/<terminal_id> is the control panel locked to that
+// terminal (index.html reads the terminal_id from the path)
 app.get(/^\/(\d{15})\/?$/, (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 // ─── SSE: real-time events to browser ────────────────────────────────────────

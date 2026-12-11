@@ -28,8 +28,7 @@ mock-jihan-server/
 ├── ws/
 │   └── handler.js       ← WebSocket 長連線管理、push 命令
 ├── public/
-│   ├── index.html       ← 控制介面 Web UI
-│   └── terminal.html    ← 單台終端頁（`/<terminal_id>`，給 SQA）
+│   └── index.html       ← 控制介面 Web UI（`/<terminal_id>` 時鎖定單台）
 ├── data/                ← SQLite 資料庫存放處（git 忽略）
 │   └── ota/             ← 上傳的 OTA 映像存放處（git 忽略）
 ├── .env.example
@@ -207,9 +206,11 @@ WebSocket 連線路徑：`ws://<host>/<IMEI>`
 - **OTA 面板**：上傳韌體映像、arm 給裝置、即時看下載與驗證進度（見下節）
 - 每 5 秒自動刷新
 
-**單台終端頁**：`https://<host>/<terminal_id>`（15 位數字，例 `/869853070021698`）只顯示、只操作那一台：
-商品選擇橫幅只跳那一台的、按鈕只推給那一台，API／WS 紀錄也只列那一台的。給 SQA 用，避免按到別人正在測的終端。
-終端送 cancel 時橫幅改成「終端已取消」；這一台在自動測試中時頁面上方會警告。這頁不擋人，要隔離靠各用各的網址。
+**單台終端頁**：`https://<host>/<terminal_id>`（15 位數字，例 `/869853070021698`）是鎖定那一台的主控台，給 SQA 用，避免按到別人正在測的終端：
+- 商品選擇橫幅只跳那一台的；終端送 cancel 時橫幅改成「終端已取消」。按鈕（交易、系統控制、Log、firmware_update、buzzer）只推給那一台。
+- 錯誤模擬只設給那一台；某個 API 已被別台或「全部裝置」占用時，那一列鎖住不能改（錯誤模擬每個 API 只有一組）。
+- OTA 可上傳、arm 給這一台、觸發、disarm；沒有「arm→全部」和刪檔。印表機報表、API／WS 紀錄只列那一台。
+- 這頁不擋人：同一個伺服器的主控台照樣能操作所有終端，要隔離靠各用各的網址。
 
 ---
 

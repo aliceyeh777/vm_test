@@ -53,8 +53,12 @@
 </head>
 <body>
 <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:20px">
-  <h1 style="margin:0">🛰 Mock Jihan Server — Control Panel</h1>
+  <h1 style="margin:0" id="page-title">🛰 Mock Jihan Server — Control Panel</h1>
   <span id="version-tag" style="font-size:12px;color:#555;font-family:monospace">loading...</span>
+</div>
+<div id="lock-note" style="display:none;font-size:12px;color:#aaa;margin:-12px 0 16px">
+  這一頁只顯示、只操作網址上這一台終端：別台的商品選擇不會跳出來，按鈕、錯誤模擬、OTA 只套用在這一台。
+  網址最後換成別的 terminal_id 就是那一台的頁面；<a href="/" style="color:#5599cc">全部終端的主控台</a>。
 </div>
 <div id="confirm-banner"></div>
 
@@ -114,7 +118,7 @@
   <h2>API Fault Injection
     <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">設定後立即生效，裝置下次請求時套用</span>
   </h2>
-  <div style="font-size:12px;color:#aaa;margin-top:6px">
+  <div id="fault-target-row" style="font-size:12px;color:#aaa;margin-top:6px">
     套用對象：
     <label><input type="radio" name="fault-target" value="all" checked> 全部裝置</label>
     <label style="margin-left:10px"><input type="radio" name="fault-target" value="selected"> 上方選擇的裝置</label>
@@ -164,6 +168,18 @@
 <script>
 const $ = id => document.getElementById(id);
 
+// One-terminal mode: /<terminal_id> shows and acts on that terminal only, so two
+// people testing different terminals do not see or answer each other's (for SQA)
+const LOCK = (location.pathname.match(/^\/(\d{15})\/?$/) || [])[1] || null;
+const mine = imei => !LOCK || imei === LOCK;
+let bannerPaymentId = null;   // product on the banner, until answered or closed
+if (LOCK) {
+  document.title = `Mock Jihan — ${LOCK}`;
+  $('page-title').textContent = `🛰 終端 ${LOCK}`;
+  $('lock-note').style.display = 'block';
+  $('fault-target-row').style.display = 'none';
+}
+
 async function fetchJSON(url, opts) {
   const r = await fetch(url, opts);
   return r.json();
@@ -191,13 +207,27 @@ async function refreshTerminals() {
     sel.appendChild(opt);
   });
   if (prev) sel.value = prev;
+  if (LOCK) {
+    sel.innerHTML = `<option value="${LOCK}">${LOCK}${live.includes(LOCK) ? '' : ' (offline)'}</option>`;
+    sel.value = LOCK;
+    sel.disabled = true;
+  }
 
   // Fallback for a product event the SSE connection missed
   for (const [imei, p] of Object.entries(products)) {
+    if (!mine(imei)) continue;
     if (!shownBanners.has(p.payment_id) && p.age_ms >= BANNER_DELAY_MS && p.age_ms < BANNER_FALLBACK_MAX_AGE_MS) {
       showConfirmBanner(imei, p.payment_id, p.column, p.price);
       appendLog('recv', 'product (SSE missed, shown by polling)', { imei, payment_id: p.payment_id });
     }
+  }
+
+  // The terminal sent cancel (timeout or the buyer cancelled): the server dropped its product
+  if (LOCK && bannerPaymentId && (!products[LOCK] || products[LOCK].payment_id !== bannerPaymentId)) {
+    const banner = $('confirm-banner');
+    banner.innerHTML = `<b style="color:#aaa">終端已取消（逾時或使用者取消）</b> &nbsp; payment_id ${bannerPaymentId}`;
+    appendLog('recv', 'terminal cancelled', { imei: LOCK, payment_id: bannerPaymentId });
+    bannerPaymentId = null;
   }
 
   // Show pending payment_confirm info for selected terminal
@@ -208,8 +238,9 @@ async function refreshTerminals() {
     : '';
 
   const list = $('terminals-list');
-  if (all.length === 0) { list.textContent = 'No terminals registered yet.'; return; }
-  list.innerHTML = all.map(t => `
+  const shown = all.filter(t => mine(t.imei));
+  if (shown.length === 0) { list.textContent = LOCK ? `${LOCK} 還沒有連過這台伺服器` : 'No terminals registered yet.'; return; }
+  list.innerHTML = shown.map(t => `
     <div class="terminal-row">
       <div class="dot ${live.includes(t.imei) ? '' : 'off'}"></div>
       <span>${t.imei}</span>
@@ -324,7 +355,7 @@ async function refreshAll() {
 }
 
 // ── SSE: real-time notifications from server ──────────────────────────────────
-function closeBanner() { document.getElementById('confirm-banner').style.display = 'none'; }
+function closeBanner() { document.getElementById('confirm-banner').style.display = 'none'; bannerPaymentId = null; }
 
 // Delay banner by 1.5s: firmware (LTE) needs time to receive the HTTP
 // response and transition to PRODUCT_API_SUCCESS before we push WS confirm.
@@ -353,13 +384,13 @@ function initSSE() {
     sseLastAt = Date.now();
     const ev = JSON.parse(e.data);
 
-    if (ev.type === 'product') {
+    if (ev.type === 'product' && mine(ev.imei)) {
       setTimeout(() => showConfirmBanner(ev.imei, ev.payment_id, ev.column, ev.price), BANNER_DELAY_MS);
       refreshTerminals();
       refreshApiLog();
     }
 
-    if (ev.type === 'printer_report') {
+    if (ev.type === 'printer_report' && mine(ev.imei)) {
       appendLog('recv', `printer report ${ev.result}`, ev);
       refreshPrinter();
       refreshApiLog();
@@ -379,6 +410,7 @@ function initSSE() {
 
 function showConfirmBanner(imei, paymentId, column, price) {
   shownBanners.add(paymentId);
+  bannerPaymentId = paymentId;
   const banner = document.getElementById('confirm-banner');
   const btn = (label, color, onclick) =>
     `<button onclick="${onclick}"
@@ -403,7 +435,7 @@ function showConfirmBanner(imei, paymentId, column, price) {
   `;
   banner.style.display = 'block';
   clearTimeout(banner._timer);
-  banner._timer = setTimeout(() => { banner.style.display = 'none'; }, 30000);
+  banner._timer = setTimeout(() => { banner.style.display = 'none'; bannerPaymentId = null; }, 30000);
 }
 
 async function quickAction(imei, paymentId, action) {
@@ -434,7 +466,7 @@ async function quickAction(imei, paymentId, action) {
         目前連線的 IMEI: <b>${live.length ? live.join(', ') : '（無）'}</b>
       </span><br>
       <div style="margin-top:6px">
-        ${live.map(id => `<button onclick="quickAction('${id}','${paymentId}','${action}')"
+        ${(LOCK ? [] : live).map(id => `<button onclick="quickAction('${id}','${paymentId}','${action}')"
           style="background:#00d4ff;color:#1a1a2e;border:none;padding:4px 10px;
                  border-radius:4px;cursor:pointer;margin-right:6px">
           改用 ${id} 重送
@@ -448,6 +480,7 @@ async function quickAction(imei, paymentId, action) {
   }
 
   $('confirm-banner').style.display = 'none';
+  bannerPaymentId = null;
   appendLog('send', 'payment_confirm_request', { imei, payment_id: paymentId });
 }
 
@@ -504,11 +537,18 @@ async function refreshFaults() {
     });
     const t = $(`fault-target-${route}`);
     if (t) t.textContent = f ? (f.imei ? `→ ${f.imei}` : '→ 全部裝置') : '';
+    // One-terminal mode: a route set for another terminal or for all of them belongs
+    // to someone else; it is shown but cannot be changed or cleared from here
+    if (LOCK) {
+      const others = !!(f && f.imei !== LOCK);
+      document.querySelectorAll(`.fi-btn[data-route="${route}"]`).forEach(btn => { btn.disabled = others; btn.style.opacity = others ? 0.4 : 1; });
+      if (t && others) t.textContent = f.imei ? `別台在用（→ ${f.imei}），這一台不受影響` : '別人設成「全部裝置」，這一台也會套用';
+    }
   }
 }
 
 async function setFault(route, mode) {
-  const toSelected = document.querySelector('input[name="fault-target"]:checked').value === 'selected';
+  const toSelected = !!LOCK || document.querySelector('input[name="fault-target"]:checked').value === 'selected';
   let imei = null;
   if (mode && toSelected) {
     imei = getSelectedImei();
@@ -630,25 +670,27 @@ async function refreshOta() {
           <span style="color:#888">${(f.size/1024).toFixed(1)}KB · v${f.target_version || '?'}${f.is_valid_ameba ? ' · OTA1✓' : ''} · dl×${f.download_count}</span>
           <span class="btn-row" style="margin:0 0 0 auto">
             <button onclick="armOta(${f.id},'${f.kind}')" style="font-size:11px;padding:3px 8px">arm→選定</button>
-            <button onclick="armOtaBroadcast(${f.id},'${f.kind}')" style="font-size:11px;padding:3px 8px">arm→全部</button>
-            <button onclick="deleteOtaFile(${f.id})" class="danger" style="font-size:11px;padding:3px 8px">刪</button>
+            ${LOCK ? '' : `<button onclick="armOtaBroadcast(${f.id},'${f.kind}')" style="font-size:11px;padding:3px 8px">arm→全部</button>
+            <button onclick="deleteOtaFile(${f.id})" class="danger" style="font-size:11px;padding:3px 8px">刪</button>`}
           </span>
         </div>`).join('');
 
   // Armed targets + progress
   const tbox = $('ota-targets-list');
-  tbox.innerHTML = data.targets.length === 0
+  // One-terminal mode: this terminal, plus an arm for all terminals ('*') that also reaches it
+  const targets = data.targets.filter(t => mine(t.imei) || t.imei === '*');
+  tbox.innerHTML = targets.length === 0
     ? '<div style="color:#555">（尚無 armed 目標）</div>'
-    : data.targets.map(t => `
+    : targets.map(t => `
         <div class="terminal-row" style="flex-wrap:wrap">
           <b>${t.imei}</b>
           <span class="tag ${t.transport === 'ameba' ? 'api' : 'send'}">${t.transport}</span>
           <span style="color:#888">${t.filename || '(檔案已刪)'} → v${t.target_version}</span>
           <span style="margin-left:8px">${otaProgressBar(t.state)}</span>
-          <span class="btn-row" style="margin:0 0 0 auto">
+          ${mine(t.imei) ? `<span class="btn-row" style="margin:0 0 0 auto">
             <button onclick="triggerOta('${t.imei}')" class="warn" style="font-size:11px;padding:3px 8px">立刻觸發</button>
             <button onclick="disarmOta('${t.imei}')" style="font-size:11px;padding:3px 8px">disarm</button>
-          </span>
+          </span>` : '<span style="color:#888;margin-left:8px">（別人對全部終端 arm 的）</span>'}
         </div>`).join('');
 }
 
@@ -658,7 +700,7 @@ function escText(t) {
 }
 
 async function refreshPrinter() {
-  const list = await fetchJSON('/ctrl/printer/reports');
+  const list = await fetchJSON(LOCK ? `/ctrl/printer/reports?imei=${LOCK}` : '/ctrl/printer/reports');
   if (!list.length) { $('printer-list').textContent = '還沒有收到報表'; return; }
   $('printer-list').innerHTML = '<table style="width:100%;border-collapse:collapse">' +
     '<tr style="color:#889;text-align:left"><th>#</th><th>收到時間</th><th>terminal_id</th><th>結果</th><th>觸發</th><th>maker</th><th>鍵</th><th>行數</th><th>body</th><th>完整</th><th></th></tr>' +
