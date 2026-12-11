@@ -295,7 +295,7 @@ async function refreshTerminals() {
     <div class="terminal-row">
       <div class="dot ${live.includes(t.imei) ? '' : 'off'}"></div>
       <span>${t.imei}</span>
-      <span style="color:#888;font-size:11px">last seen: ${t.last_seen || '-'}</span>
+      <span style="color:#888;font-size:11px">最後連線：${t.last_seen ? fmtDbTime(t.last_seen) : '-'}</span>
       ${underTest[t.imei] ? `<span style="color:#f4a261;font-size:11px">🧪 自動測試中（${underTest[t.imei].owner}）— 手動操作會干擾測試</span>` : ''}
     </div>`).join('');
 }
