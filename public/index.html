@@ -31,6 +31,17 @@
   .tag.recv { background: #1a4a1a; color: #90ee90; }
   .tag.send { background: #1a2a4a; color: #87ceeb; }
   .tag.api  { background: #4a3a00; color: #ffd700; }
+  .tag.dev  { background: #1a4a1a; color: #90ee90; }   /* 板子 → mock */
+  .tag.srv  { background: #1a2a4a; color: #87ceeb; }   /* mock → 板子 */
+  .tag.web  { background: #3a2a4a; color: #d8b4fe; }   /* 這個網頁自己 */
+  .api-entry { border-bottom: 1px solid #1c1c2c; padding: 3px 0; }
+  .api-entry .dir { margin-left: 14px; word-break: break-all; }
+  .api-entry details summary, .log-box details summary { cursor: pointer; }
+  .log-box details .cl { display: none; color: #5599cc; }
+  .log-box details[open] .pv { display: none; }
+  .log-box details[open] .cl { display: inline; }
+  .hint { font-size: 11px; color: #7a8aa0; line-height: 1.6; margin-top: 4px; }
+  .hint b { color: #a8b8d0; font-weight: normal; font-family: monospace; }
   #terminals-list { font-size: 13px; }
   .terminal-row { display: flex; align-items: center; gap: 8px; margin: 4px 0;
     background: #0f3460; padding: 6px 10px; border-radius: 4px; }
@@ -71,31 +82,48 @@
     <!-- 系統控制 -->
     <div class="group-label">系統控制</div>
     <div class="btn-row">
-      <button onclick="push('status_request')">status_request</button>
-      <button onclick="push('reboot_request')" class="danger">reboot</button>
-      <button onclick="push('clear_request')" class="warn">clear_request</button>
+      <button onclick="push('status_request')" title="叫板子馬上上報一次狀態">status_request</button>
+      <button onclick="push('reboot_request')" class="danger" title="叫板子重開機">reboot</button>
+      <button onclick="push('clear_request')" class="warn" title="清掉板子的對帳資料和 POS Queue，然後重開機">clear_request</button>
+    </div>
+    <div class="hint">
+      <b>status_request</b>：叫板子馬上打一次 status API 上報狀態；上報成功後板子的開機次數等計數會歸零。<br>
+      <b>reboot</b>：叫板子重開機；現金交易進行中會等交易結束才重開。<br>
+      <b>clear_request</b>：清掉板子的對帳資料、POS Queue、開機次數，然後重開機（移到別台販賣機時用）。
     </div>
 
     <!-- Log -->
     <div class="group-label">Log</div>
     <div class="btn-row">
-      <button onclick="push('log_start_request')">log_start</button>
-      <button onclick="push('log_stop_request')">log_stop</button>
+      <button onclick="push('log_start_request')" title="叫板子開始把除錯 log 經 WS 送上來">log_start</button>
+      <button onclick="push('log_stop_request')" title="叫板子停止送 log">log_stop</button>
+    </div>
+    <div class="hint">
+      <b>log_start</b>：叫板子開始收集除錯 log，經 WS 送上來（下方 WS 訊息會出現 <b>log</b>），時間到會自己停。<br>
+      <b>log_stop</b>：叫板子停止送 log。
     </div>
 
     <!-- 韌體 / 硬體測試 -->
     <div class="group-label">韌體 / 硬體</div>
     <div class="btn-row">
-      <button onclick="push('firmware_update')" class="warn">firmware_update</button>
-      <button onclick="pushBuzzer()">buzzer</button>
+      <button onclick="push('firmware_update')" class="warn" title="叫板子馬上問有沒有新韌體">firmware_update</button>
+      <button onclick="pushBuzzer()" title="叫板子響蜂鳴器">buzzer</button>
+    </div>
+    <div class="hint">
+      <b>firmware_update</b>：叫板子馬上問 mock 有沒有新韌體（不用等重開機）。要先在下方「OTA 韌體更新」arm 檔案，沒 arm 按了板子也不會更新；現金交易進行中會等交易結束。和 OTA 區的「立刻觸發」一樣。<br>
+      <b>buzzer</b>：叫板子響蜂鳴器（1 短、2 長、3 兩聲、4 三聲），只有板子待機時會響。
     </div>
 
     <!-- 交易 -->
     <div class="group-label">交易</div>
     <div class="btn-row">
-      <button onclick="pushPaymentConfirm()">payment_confirm</button>
-      <button onclick="setConfirmReject('reject')" class="danger">confirm_reject (402)</button>
-      <button onclick="setConfirmReject('conflict')" class="warn">confirm_conflict (409)</button>
+      <button onclick="pushPaymentConfirm()" title="通知板子：這筆交易可以付款了">payment_confirm</button>
+      <button onclick="setConfirmReject('reject')" class="danger" title="這一台下一筆扣款確認回 402（拒絕）">confirm_reject (402)</button>
+      <button onclick="setConfirmReject('conflict')" class="warn" title="這一台下一筆扣款確認回 409（衝突）">confirm_conflict (409)</button>
+    </div>
+    <div class="hint">
+      <b>payment_confirm</b>：板子送出商品選擇後，按這個通知板子這筆交易可以付款（和上方橫幅的按鈕一樣）。<br>
+      <b>confirm_reject (402)</b>／<b>confirm_conflict (409)</b>：不會馬上送東西給板子，而是設定這一台「下一筆」扣款確認的回應：402 板子會取消交易，409 板子會重試。只套用一次。
     </div>
     <div id="pending-confirm-info" style="margin-top:6px;font-size:12px;color:#aaa;min-height:18px"></div>
 
@@ -108,8 +136,10 @@
 
   <!-- Right: HTTPS API Log -->
   <div class="card">
-    <h2>HTTPS API Log (latest 50)</h2>
-    <div class="log-box" id="api-log-box"></div>
+    <h2>HTTPS API（最近 50 筆）
+      <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">板子主動打給 mock 的 API，最新的在最上面；每筆兩行：板子送來的、mock 回的</span>
+    </h2>
+    <div class="log-box" id="api-log-box" style="height:420px"></div>
   </div>
 </div>
 
@@ -124,13 +154,18 @@
     <label style="margin-left:10px"><input type="radio" name="fault-target" value="selected"> 上方選擇的裝置</label>
     <span style="color:#556;margin-left:10px">（「全部裝置」不會套用到自動測試中的裝置）</span>
   </div>
+  <div class="hint">
+    設定某個 API 下次被板子呼叫時怎麼回，用來測試板子的錯誤處理：
+    <b>● 正常</b> 照常回應／<b>500</b> 回 HTTP 500／<b>Timeout</b> 不回應，板子等到逾時／<b>Bad JSON</b> 回 200 但內容不是 JSON／<b>斷線</b> 回 500 並斷開連線／<b>大回應</b> 正常成功，但回應超過 1024 bytes／<b>分批送</b> 正常成功，但 header 和內容隔 0.8 秒送。
+    設定會一直有效，測完記得按回「● 正常」。
+  </div>
   <div id="fault-table" style="display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:12px;align-items:start;margin-top:10px"></div>
 </div>
 
 <!-- OTA (full width) -->
 <div class="card" style="margin-top:16px">
   <h2>OTA 韌體更新
-    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">上傳 EW7712ACL_v*.bin（Ameba 主韌體）或 SIM7500 delta 包 → arm 給裝置 → 觀察下載與驗證</span>
+    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">上傳 Ameba 主韌體（&lt;機種&gt;_v&lt;版本&gt;.bin）或 LTE 模組更新包 → arm 給裝置 → 觀察下載與驗證</span>
   </h2>
 
   <div style="display:flex;gap:8px;align-items:center;margin:10px 0">
@@ -138,6 +173,10 @@
     <button onclick="uploadOta()">上傳</button>
   </div>
   <div id="ota-upload-msg" style="font-size:12px;color:#aaa;min-height:16px;margin-bottom:8px"></div>
+  <div class="hint" style="margin-bottom:8px">
+    步驟：① 選檔按 <b>上傳</b> → ② 按檔案那列的 <b>arm→選定</b>（板子下次問有沒有新韌體時，mock 就回「要更新」，並給這個檔案）→ ③ 按 <b>立刻觸發</b> 叫板子馬上問（或等板子重開機時自己問）→ ④ 看「Arm 狀態」走到 <b>已驗證 ✅</b>。<br>
+    <b>disarm</b>：取消 arm，板子再問時回「不用更新」。<b>刪</b>：刪掉上傳的檔案。版號是從檔名的 <b>_v&lt;版本&gt;</b> 讀出來的。
+  </div>
 
   <div class="group-label">已上傳檔案</div>
   <div id="ota-files-list" style="font-size:12px">Loading...</div>
@@ -158,11 +197,19 @@
 
 <!-- Live Log (full width, taller) -->
 <div class="card" style="margin-top:16px">
-  <h2>Live Log — WS Messages
-    <button onclick="clearLog()" style="font-size:11px;padding:2px 8px;margin-left:6px">Clear</button>
+  <h2>WS 訊息（最近 100 筆）
+    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">mock 和板子之間的 WebSocket 訊息，最新的在最上面；你按上面的按鈕，這裡會出現「mock → 板子」</span>
     <button onclick="refreshAll()" style="font-size:11px;padding:2px 8px;margin-left:4px">↻ Refresh</button>
   </h2>
   <div class="log-box" id="log-box" style="height:400px"></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>這個網頁的操作紀錄
+    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">你按了什麼、網頁收到什麼通知；只存在這個分頁，重新整理就清掉</span>
+    <button onclick="clearLog()" style="font-size:11px;padding:2px 8px;margin-left:6px">Clear</button>
+  </h2>
+  <div class="log-box" id="web-log-box" style="height:160px"></div>
 </div>
 
 <script>
@@ -312,46 +359,83 @@ async function pushPaymentConfirm() {
 }
 
 // ── Logs ──────────────────────────────────────────────────────────────────────
+// Database times are UTC ('YYYY-MM-DD HH:MM:SS'); show them in the browser's local time
+function fmtTime(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function fmtDbTime(s) {
+  const d = new Date(String(s).replace(' ', 'T') + 'Z');
+  return isNaN(d) ? escText(s) : fmtTime(d);
+}
+
+const DIR_TAG = {
+  dev: '<span class="tag dev">📟 板子 → mock</span>',
+  srv: '<span class="tag srv">🖥 mock → 板子</span>',
+};
+
+// Long JSON (POS data, printer reports) folds behind its first 300 characters
+function jsonCell(text) {
+  const t = escText(text || '');
+  if (t.length <= 300) return `<span style="color:#ccc">${t}</span>`;
+  return `<details style="display:inline"><summary style="color:#ccc"><span class="pv">${t.slice(0, 300)}…<span style="color:#5599cc">（共 ${t.length} 字，點開看全部）</span></span><span class="cl">收起</span></summary><span style="color:#ccc">${t}</span></details>`;
+}
+
+// Operations of this page (buttons pressed, notices it got): kept only in this tab
 function appendLog(direction, type, payload) {
-  const box = $('log-box');
-  const ts = new Date().toLocaleTimeString();
+  const box = $('web-log-box');
   const line = document.createElement('div');
-  line.innerHTML = `<span style="color:#555">${ts}</span> <span class="tag ${direction}">${direction.toUpperCase()}</span> <b>${type}</b> ${JSON.stringify(payload)}`;
+  const what = direction === 'send' ? '你按了' : '網頁收到';
+  line.innerHTML = `<span style="color:#555">${fmtTime(new Date())}</span> <span class="tag web">🌐 ${what}</span> <b>${escText(type)}</b> <span style="color:#888">${escText(JSON.stringify(payload))}</span>`;
   box.appendChild(line);
   box.scrollTop = box.scrollHeight;
 }
 
-function clearLog() { $('log-box').innerHTML = ''; }
+function clearLog() { $('web-log-box').innerHTML = ''; }
+
+// The logs refresh every 5 s; redraw only on change so an opened long entry stays open
+const boxHtml = new Map();
+function setBoxHtml(box, html) {
+  if (boxHtml.get(box.id) === html) return;
+  boxHtml.set(box.id, html);
+  box.innerHTML = html;
+}
+
+const API_LABEL = {
+  token: '取得 token', status: '上報狀態', product: '商品選擇查價', confirm: '扣款確認',
+  cancel: '取消交易', close: '結帳', notify: '上傳交易（POS）', batch: '每日對帳',
+  ota: '問有沒有新韌體（firmware_update）', printer: '上傳印表機報表',
+};
 
 async function refreshApiLog() {
   const imei = $('imei-select').value;
   const url = imei ? `/ctrl/logs?limit=50&imei=${encodeURIComponent(imei)}` : '/ctrl/logs?limit=50';
   const logs = await fetchJSON(url);
-  const box = $('api-log-box');
-  box.innerHTML = logs.length === 0
+  setBoxHtml($('api-log-box'), logs.length === 0
     ? `<div style="color:#555">（無紀錄${imei ? ' — ' + imei : ''}）</div>`
     : logs.map(l => {
-        const res = JSON.parse(l.response_body || '{}');
-        return `<div class="api"><span style="color:#555">${l.created_at}</span> `+
-          `<span class="tag api">API</span> <b>${l.api_name}</b> `+
-          `<span style="color:#888">${l.imei}</span> `+
-          `→ <span style="color:#ffd700">${JSON.stringify(res)}</span></div>`;
-      }).join('');
+        const code = l.status_code && l.status_code !== 200
+          ? ` <span style="color:#e63946">HTTP ${l.status_code}</span>` : '';
+        return `<div class="api-entry"><span style="color:#555">${fmtDbTime(l.created_at)}</span> `+
+          `<b style="color:#ffd700">${escText(l.api_name)}</b> <span style="color:#aaa">${API_LABEL[l.api_name] || ''}</span> `+
+          `${LOCK ? '' : `<span style="color:#666">${escText(l.imei)}</span>`}`+
+          `<div class="dir">${DIR_TAG.dev} ${jsonCell(l.request_body)}</div>`+
+          `<div class="dir">${DIR_TAG.srv}${code} ${jsonCell(l.response_body)}</div></div>`;
+      }).join(''));
 }
 
 async function refreshWsLog() {
   const imei = $('imei-select').value;
   const url = imei ? `/ctrl/ws-messages?limit=100&imei=${encodeURIComponent(imei)}` : '/ctrl/ws-messages?limit=100';
   const msgs = await fetchJSON(url);
-  const box = $('log-box');
-  box.innerHTML = msgs.length === 0
+  setBoxHtml($('log-box'), msgs.length === 0
     ? `<div style="color:#555">（無 WS 訊息${imei ? ' — ' + imei : ''}）</div>`
-    : msgs.reverse().map(m =>
-        `<div><span style="color:#555">${m.created_at}</span> `+
-        `<span class="tag ${m.direction}">${m.direction.toUpperCase()}</span> `+
-        `<b>${m.type}</b> <span style="color:#888">${m.imei}</span> `+
-        `<span style="color:#aaa">${m.payload}</span></div>`
-      ).join('');
+    : msgs.map(m =>
+        `<div><span style="color:#555">${fmtDbTime(m.created_at)}</span> `+
+        `${m.direction === 'recv' ? DIR_TAG.dev : DIR_TAG.srv} `+
+        `<b>${escText(m.type)}</b> ${LOCK ? '' : `<span style="color:#666">${escText(m.imei)}</span> `}`+
+        `${jsonCell(m.payload)}</div>`
+      ).join(''));
 }
 
 async function refreshAll() {
