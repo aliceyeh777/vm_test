@@ -28,7 +28,8 @@ mock-jihan-server/
 ├── ws/
 │   └── handler.js       ← WebSocket 長連線管理、push 命令
 ├── public/
-│   └── index.html       ← 控制介面 Web UI
+│   ├── index.html       ← 控制介面 Web UI
+│   └── terminal.html    ← 單台終端頁（`/<terminal_id>`，給 SQA）
 ├── data/                ← SQLite 資料庫存放處（git 忽略）
 │   └── ota/             ← 上傳的 OTA 映像存放處（git 忽略）
 ├── .env.example
@@ -205,6 +206,10 @@ WebSocket 連線路徑：`ws://<host>/<IMEI>`
 - **底部**：HTTPS API 呼叫紀錄（顯示最近 50 筆）
 - **OTA 面板**：上傳韌體映像、arm 給裝置、即時看下載與驗證進度（見下節）
 - 每 5 秒自動刷新
+
+**單台終端頁**：`https://<host>/<terminal_id>`（15 位數字，例 `/869853070021698`）只顯示、只操作那一台：
+商品選擇橫幅只跳那一台的、按鈕只推給那一台，API／WS 紀錄也只列那一台的。給 SQA 用，避免按到別人正在測的終端。
+終端送 cancel 時橫幅改成「終端已取消」；這一台在自動測試中時頁面上方會警告。這頁不擋人，要隔離靠各用各的網址。
 
 ---
 
