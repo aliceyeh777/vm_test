@@ -100,12 +100,13 @@ router.post('/report', (req, res) => {
   }
 
   const lines = (body.lines || []).map(decodeLine);
+  // The device's fields first, so its body cannot replace the server's own (id, terminal_id, ...)
   const entry = {
+    ...logBody,
     id: nextId++,
     received: new Date().toISOString(),
     terminal_id: imei,
     body_bytes: bytes,
-    ...logBody,
     text: lines.map(lineText),
   };
   reports.unshift(entry);

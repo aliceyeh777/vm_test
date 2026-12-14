@@ -330,7 +330,8 @@ function fmtDbTime(s) { const ms = dbMs(s); return ms ? fmtTime(new Date(ms)) : 
 const RECENT_MS = 24 * 3600 * 1000;
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
-let tab = localStorage.getItem(`tab:${PAGE_KEY}`) || 'log';
+let tab = localStorage.getItem(`tab:${PAGE_KEY}`);
+if (!['log', 'printer', 'ota', 'fault'].includes(tab)) tab = 'log';
 function setTab(t) {
   tab = t;
   localStorage.setItem(`tab:${PAGE_KEY}`, t);
@@ -395,7 +396,7 @@ async function refreshTerminals() {
 
   // The terminal sent cancel (timeout or the buyer cancelled): the server dropped its product
   if (LOCK && bannerPaymentId && (!products[LOCK] || products[LOCK].payment_id !== bannerPaymentId)) {
-    $('confirm-banner').innerHTML = `<b style="color:var(--muted)">終端已取消（逾時或使用者取消）</b> &nbsp; payment_id ${bannerPaymentId}`;
+    $('confirm-banner').innerHTML = `<b style="color:var(--muted)">終端已取消（逾時或使用者取消）</b> &nbsp; payment_id ${escText(bannerPaymentId)}`;
     appendLog('recv', 'terminal cancelled', { imei: LOCK, payment_id: bannerPaymentId });
     bannerPaymentId = null;
   }
@@ -413,7 +414,7 @@ async function refreshTerminals() {
   const row = t => `
     <div class="terminal-row">
       <span class="dot ${live.includes(t.imei) ? '' : 'off'}"></span>
-      <span>${t.imei}</span>
+      <span>${escText(t.imei)}</span>
       <span class="muted" style="font-size:11px">最後連線：${t.last_seen ? fmtDbTime(t.last_seen) : '-'}</span>
       ${underTest[t.imei] ? `<span style="color:var(--orange);font-size:11px">🧪 自動測試中（${escText(underTest[t.imei].owner)}），手動操作會干擾測試</span>` : ''}
     </div>`;
@@ -571,7 +572,7 @@ function renderTimeline() {
     rows.push(`<div class="row${i.key === tlSel ? ' sel' : ''}" data-key="${i.key}" onclick="selectTl('${i.key}')">` +
       `<span class="t">${fmtClock(d)}</span>${DIR_ICON[i.dir]}` +
       `<span class="what"><b>${escText(i.name)}</b> <span class="sum">${escText([i.label, i.sum].filter(Boolean).join('　'))}</span>` +
-      `${showImei && i.imei ? ` <span class="muted mono" style="font-size:11px">${i.imei}</span>` : ''}</span>` +
+      `${showImei && i.imei ? ` <span class="muted mono" style="font-size:11px">${escText(i.imei)}</span>` : ''}</span>` +
       `<span class="code${i.bad ? ' bad' : ''}">${i.kind === 'HTTPS' ? i.code : i.kind}</span></div>`);
   }
   const empty = { all: '還沒有紀錄', api: '沒有 HTTPS 紀錄', ws: '沒有 WS 訊息', web: '這個分頁還沒有操作' }[tlFilter];
@@ -598,7 +599,7 @@ function renderTlDetail(items) {
   if (!i) html = '<div class="empty">點左邊一筆，這裡顯示完整內容</div>';
   else {
     const when = fmtTime(new Date(i.t)), s = i.src;
-    const head = `<h3><span class="tag kind">${i.kind}</span><span class="mono">${escText(i.name)}</span><span class="muted">${escText(i.label)}</span><span class="muted mono">${when}</span>${i.imei ? `<span class="muted mono">${i.imei}</span>` : ''}</h3>`;
+    const head = `<h3><span class="tag kind">${i.kind}</span><span class="mono">${escText(i.name)}</span><span class="muted">${escText(i.label)}</span><span class="muted mono">${when}</span>${i.imei ? `<span class="muted mono">${escText(i.imei)}</span>` : ''}</h3>`;
     if (i.kind === 'HTTPS') {
       html = head +
         `<div class="part"><div class="part-head"><span class="tag dev">📟 板子 → mock（request）</span>${copyBtn('tl-req')}</div><pre id="tl-req">${pretty(s.request_body)}</pre></div>` +
@@ -628,14 +629,18 @@ async function copyText(id, btn) {
 
 async function refreshApiLog() {
   const imei = $('imei-select').value;
-  state.api = await fetchJSON(imei ? `/ctrl/logs?limit=80&imei=${encodeURIComponent(imei)}` : '/ctrl/logs?limit=80');
+  const api = await fetchJSON(imei ? `/ctrl/logs?limit=80&imei=${encodeURIComponent(imei)}` : '/ctrl/logs?limit=80');
+  if ($('imei-select').value !== imei) return;   // selection changed meanwhile
+  state.api = api;
   renderTimeline();
   renderStatus();
 }
 
 async function refreshWsLog() {
   const imei = $('imei-select').value;
-  state.ws = await fetchJSON(imei ? `/ctrl/ws-messages?limit=100&imei=${encodeURIComponent(imei)}` : '/ctrl/ws-messages?limit=100');
+  const ws = await fetchJSON(imei ? `/ctrl/ws-messages?limit=100&imei=${encodeURIComponent(imei)}` : '/ctrl/ws-messages?limit=100');
+  if ($('imei-select').value !== imei) return;   // selection changed meanwhile
+  state.ws = ws;
   renderTimeline();
 }
 
@@ -653,7 +658,7 @@ function renderStatus() {
   } else {
     const on = state.live.includes(imei);
     const t = state.all.find(x => x.imei === imei);
-    parts.push(`<span><span class="dot ${on ? '' : 'off'}"></span> ${on ? '在線' : '離線'}</span>`, `<b class="mono">${imei}</b>`);
+    parts.push(`<span><span class="dot ${on ? '' : 'off'}"></span> ${on ? '在線' : '離線'}</span>`, `<b class="mono">${escText(imei)}</b>`);
     // Versions: the newest request from this terminal that reports them
     let ver = null;
     for (const l of state.api) { const r = parseJSON(l.request_body); if (r && r.version) { ver = r; break; } }
@@ -707,7 +712,9 @@ function initSSE() {
       refreshPrinter();
       refreshApiLog();
     }
-    if (ev.type === 'ota' && (mine(ev.imei) || !ev.imei)) {
+    const myFile = id => state.ota.targets.some(t => t.file_id === id && (mine(t.imei) || t.imei === '*'))
+      || state.ota.files.some(f => f.id === id && mine(f.owner_imei));
+    if (ev.type === 'ota' && (ev.imei ? mine(ev.imei) : (!LOCK || myFile(ev.file_id)))) {
       appendLog('recv', `OTA ${ev.phase}`, ev);
       refreshOta();
     }
@@ -715,16 +722,21 @@ function initSSE() {
   es.onerror = () => {};   // the browser reconnects by itself
 }
 
+// The product on the banner; its buttons read it from here, not from inline arguments
+let bannerProduct = null;
+const bannerAction = action => bannerProduct && quickAction(bannerProduct.imei, bannerProduct.paymentId, action);
+
 function showConfirmBanner(imei, paymentId, column, price) {
   shownBanners.add(paymentId);
   bannerPaymentId = paymentId;
+  bannerProduct = { imei, paymentId };
   const banner = $('confirm-banner');
   banner.innerHTML = `
-    <b>🔔 商品選擇收到</b> &nbsp; 終端 <b class="mono">${imei}</b> &nbsp;·&nbsp; 貨道 <b>${column}</b> &nbsp;·&nbsp; <b>${price}</b> 円 &nbsp;·&nbsp; payment_id <span class="mono">${paymentId}</span>
+    <b>🔔 商品選擇收到</b> &nbsp; 終端 <b class="mono">${escText(imei)}</b> &nbsp;·&nbsp; 貨道 <b>${escText(column)}</b> &nbsp;·&nbsp; <b>${escText(price)}</b> 円 &nbsp;·&nbsp; payment_id <span class="mono">${escText(paymentId)}</span>
     <div class="btn-row" style="margin-top:8px">
-      <button class="primary" onclick="quickAction('${imei}','${paymentId}','confirm')">✅ 刷卡成功（confirm）</button>
-      <button class="danger" onclick="quickAction('${imei}','${paymentId}','reject')">❌ 拒卡（402）</button>
-      <button class="warn" onclick="quickAction('${imei}','${paymentId}','conflict')">⚠️ 衝突重試（409）</button>
+      <button class="primary" onclick="bannerAction('confirm')">✅ 刷卡成功（confirm）</button>
+      <button class="danger" onclick="bannerAction('reject')">❌ 拒卡（402）</button>
+      <button class="warn" onclick="bannerAction('conflict')">⚠️ 衝突重試（409）</button>
       <button onclick="closeBanner()" style="background:transparent;border:none;color:var(--muted)">✕ 忽略</button>
     </div>`;
   banner.style.display = 'block';
@@ -752,14 +764,15 @@ async function quickAction(imei, paymentId, action) {
     const live = await fetchJSON('/ctrl/terminals');
     const banner = $('confirm-banner');
     banner.innerHTML = `
-      <b style="color:var(--red)">❌ 推送失敗</b> &nbsp; 終端 <b class="mono">${imei}</b> 不在 WS 連線清單中。<br>
-      <span class="muted">目前連線的終端：<b class="mono">${live.length ? live.join(', ') : '（無）'}</b></span>
+      <b style="color:var(--red)">❌ 推送失敗</b> &nbsp; 終端 <b class="mono">${escText(imei)}</b> 不在 WS 連線清單中。<br>
+      ${LOCK ? '<span class="muted">這一台目前沒有連上 mock，等它連上再試。</span>'
+             : `<span class="muted">目前連線的終端：<b class="mono">${live.length ? live.map(escText).join(', ') : '（無）'}</b></span>`}
       <div class="btn-row" style="margin-top:6px">
-        ${(LOCK ? [] : live).map(id => `<button class="primary" onclick="quickAction('${id}','${paymentId}','${action}')">改用 ${id} 重送</button>`).join('')}
+        ${(LOCK ? [] : live).map(id => `<button class="primary" data-imei="${escText(id)}" onclick="quickAction(this.dataset.imei, bannerProduct && bannerProduct.paymentId, '${action}')">改用 ${escText(id)} 重送</button>`).join('')}
         <button onclick="closeBanner()" style="background:transparent;border:none;color:var(--muted)">✕</button>
       </div>`;
     banner.style.display = 'block';
-    appendLog('send', '❌ push FAILED', { imei, live });
+    appendLog('send', '❌ push FAILED', LOCK ? { imei } : { imei, live });
     return;
   }
   $('confirm-banner').style.display = 'none';
@@ -843,6 +856,12 @@ async function refreshFaults() {
 }
 
 async function setFault(route, mode) {
+  if (LOCK) {
+    // Someone may have set this route since the last refresh; do not overwrite or clear theirs
+    const f = (await fetchJSON('/ctrl/fault/detail'))[route];
+    if (f && f.mode && f.imei !== LOCK) { alert('這個 API 剛被別人設定了，這一頁不能改'); refreshFaults(); return; }
+    if (!mode && !(f && f.mode)) { refreshFaults(); return; }
+  }
   const toSelected = !!LOCK || document.querySelector('input[name="fault-target"]:checked').value === 'selected';
   let imei = null;
   if (mode && toSelected) {
@@ -963,7 +982,7 @@ async function refreshOta() {
         <div class="ota-row">
           <span class="tag kind">${f.kind}</span>
           <b class="mono">${escText(f.filename)}</b>
-          <span class="muted">${(f.size / 1024).toFixed(1)} KB · v${f.target_version || '?'}${f.is_valid_ameba ? ' · OTA1✓' : ''} · 下載 ${f.download_count} 次${!LOCK && f.owner_imei ? ` · 由 ${f.owner_imei} 的頁面上傳` : ''}</span>
+          <span class="muted">${(f.size / 1024).toFixed(1)} KB · v${escText(f.target_version || '?')}${f.is_valid_ameba ? ' · OTA1✓' : ''} · 下載 ${f.download_count} 次${!LOCK && f.owner_imei ? ` · 由 ${escText(f.owner_imei)} 的頁面上傳` : ''}</span>
           <span class="actions">
             <button class="primary" onclick="armOta(${f.id},'${f.kind}')">arm→選定</button>
             ${LOCK ? '' : `<button onclick="armOtaBroadcast(${f.id},'${f.kind}')">arm→全部</button>`}
@@ -978,13 +997,13 @@ async function refreshOta() {
     ? '<div class="muted">（沒有 arm 的檔案）</div>'
     : targets.map(t => `
         <div class="ota-row">
-          <b class="mono">${t.imei === '*' ? '全部終端' : t.imei}</b>
-          <span class="tag kind">${t.transport}</span>
-          <span class="muted">${escText(t.filename || '(檔案已刪)')} → v${t.target_version}</span>
+          <b class="mono">${t.imei === '*' ? '全部終端' : escText(t.imei)}</b>
+          <span class="tag kind">${escText(t.transport)}</span>
+          <span class="muted">${escText(t.filename || '(檔案已刪)')} → v${escText(t.target_version)}</span>
           <span style="margin-left:6px">${otaProgressBar(t.state)}</span>
           ${mine(t.imei) ? `<span class="actions">
-            <button class="warn" onclick="triggerOta('${t.imei}')">立刻觸發</button>
-            <button onclick="disarmOta('${t.imei}')">disarm</button>
+            <button class="warn" data-imei="${escText(t.imei)}" onclick="triggerOta(this.dataset.imei)">立刻觸發</button>
+            <button data-imei="${escText(t.imei)}" onclick="disarmOta(this.dataset.imei)">disarm</button>
           </span>` : '<span class="muted" style="margin-left:6px">（別人對全部終端 arm 的）</span>'}
         </div>`).join(''));
 
@@ -1001,13 +1020,16 @@ const prText = new Map();   // id → full text, fetched once
 const seenKey = `printerSeen:${PAGE_KEY}`;
 
 function markPrinterSeen() {
-  if (state.printer.length) localStorage.setItem(seenKey, String(state.printer[0].id));
+  const seen = parseInt(localStorage.getItem(seenKey) || '0');
+  if (state.printer.length && state.printer[0].id > seen) localStorage.setItem(seenKey, String(state.printer[0].id));
   setBadge('badge-printer', '', '');
 }
 
 async function refreshPrinter() {
   const imei = LOCK || $('imei-select').value;
-  const list = await fetchJSON(imei ? `/ctrl/printer/reports?imei=${imei}` : '/ctrl/printer/reports');
+  const list = (await fetchJSON(imei ? `/ctrl/printer/reports?imei=${encodeURIComponent(imei)}` : '/ctrl/printer/reports'))
+    .filter(r => Number.isInteger(r.id));
+  if (($('imei-select').value || LOCK || '') !== (imei || '')) return;   // selection changed meanwhile
   state.printer = list;
   const seen = parseInt(localStorage.getItem(seenKey) || '0');
   const fresh = list.filter(r => r.id > seen).length;
@@ -1027,9 +1049,9 @@ async function refreshPrinter() {
     const d = new Date(r.received), dk = fmtDay(d);
     if (dk !== day) { day = dk; rows.push(`<div class="row date">${dk}</div>`); }
     const ok = r.result === 'success';
-    rows.push(`<div class="row prow${r.id === prSel ? ' sel' : ''}" data-id="${r.id}" onclick="selectPrinter(${r.id})">` +
+    rows.push(`<div class="row prow${r.id === prSel ? ' sel' : ''}" data-id="${r.id}" onclick="selectPrinter(Number(this.dataset.id))">` +
       `<span class="t">${fmtClock(d)}</span>` +
-      `<span class="what"><b>#${r.id}</b> <span class="sum">${escText(trig(r.trigger))}　廠牌 ${escText(r.maker_code || '-')}${ok ? `　${r.line_count ?? ''} 行` : ''}</span>` +
+      `<span class="what"><b>#${r.id}</b> <span class="sum">${escText(trig(r.trigger))}　廠牌 ${escText(r.maker_code || '-')}${ok ? `　${escText(r.line_count ?? '')} 行` : ''}</span>` +
       `${!imei ? ` <span class="muted mono" style="font-size:11px">${escText(r.terminal_id)}</span>` : ''}</span>` +
       `<span class="code${ok ? '' : ' bad'}">${ok ? '成功' : '錯誤'}</span></div>`);
   }
@@ -1054,7 +1076,8 @@ async function renderPrinterDetail() {
     `<span class="muted">收到 ${escText(fmtTime(new Date(r.received)))}</span>` +
     `<span class="${ok ? 'muted' : 'bad'}">${ok ? '成功' : '錯誤 ' + escText(r.error_reason || '')}</span></h3>` +
     `<div class="muted" style="margin-bottom:8px">觸發 ${escText(trig(r.trigger))} · 廠牌 ${escText(r.maker_code || '-')} · 鍵 ${escText(r.key_code || '-')}` +
-    `${ok ? ` · ${r.line_count ?? ''} 行 · body ${r.body_bytes} B · ${r.complete ? '完整' : '不完整'}` : ''}${r.scheduled_at ? ` · 排定 ${escText(r.scheduled_at)}` : ''}</div>`;
+    `${ok ? ` · ${escText(r.line_count ?? '')} 行 · body ${escText(r.body_bytes)} B · ${r.complete ? '完整' : '不完整'}` : ''}${r.scheduled_at ? ` · 排定 ${escText(r.scheduled_at)}` : ''}` +
+    `${r.received_at ? ` · 終端收到第一行 ${escText(r.received_at)}` : ''}${r.time_synced !== undefined ? ` · 已校時 ${r.time_synced ? '是' : '否'}` : ''}</div>`;
   if (!ok) { setBoxHtml($('printer-detail'), head + '<div class="muted">這份是錯誤回報，沒有報表內容。</div>'); return; }
   if (!prText.has(r.id)) {
     setBoxHtml($('printer-detail'), head + '<div class="muted">讀取中…</div>');
