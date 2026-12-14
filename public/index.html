@@ -258,15 +258,23 @@ async function refreshTerminals() {
   const sel = $('imei-select');
   const prev = sel.value;
   sel.innerHTML = '<option value="">— 選擇終端（不選＝紀錄顯示全部）—</option>';
-  // 所有曾出現過的裝置都列入選單（WS 未連線的標記 offline）
-  all.forEach(t => {
-    const opt = document.createElement('option');
-    opt.value = t.imei;
-    opt.textContent = (live.includes(t.imei) ? t.imei : `${t.imei} (offline)`)
-      + (underTest[t.imei] ? `  [自動測試中: ${underTest[t.imei].owner}]` : '');
-    if (!live.includes(t.imei)) opt.style.color = '#888';
-    sel.appendChild(opt);
-  });
+  // Online or seen in the last 24 h first; the rest (mostly self-test terminals) in their own group
+  const recent = t => live.includes(t.imei) || Date.now() - dbMs(t.last_seen) < RECENT_MS;
+  const groups = [['在線或 24 小時內連過', all.filter(recent)], ['超過 24 小時沒連線', all.filter(t => !recent(t))]];
+  for (const [label, ts] of groups) {
+    if (!ts.length) continue;
+    const g = document.createElement('optgroup');
+    g.label = label;
+    ts.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t.imei;
+      opt.textContent = (live.includes(t.imei) ? t.imei : `${t.imei}（離線）`)
+        + (underTest[t.imei] ? `  [自動測試中: ${underTest[t.imei].owner}]` : '');
+      if (!live.includes(t.imei)) opt.style.color = '#888';
+      g.appendChild(opt);
+    });
+    sel.appendChild(g);
+  }
   if (prev) sel.value = prev;
   if (LOCK) {
     sel.innerHTML = `<option value="${LOCK}">${LOCK}${live.includes(LOCK) ? '' : ' (offline)'}</option>`;
@@ -302,13 +310,18 @@ async function refreshTerminals() {
   const list = $('terminals-list');
   const shown = all.filter(t => mine(t.imei));
   if (shown.length === 0) { list.textContent = LOCK ? `${LOCK} 還沒有連過這台伺服器` : '還沒有終端連過這台伺服器'; return; }
-  list.innerHTML = shown.map(t => `
+  const row = t => `
     <div class="terminal-row">
       <div class="dot ${live.includes(t.imei) ? '' : 'off'}"></div>
       <span>${t.imei}</span>
       <span style="color:#888;font-size:11px">最後連線：${t.last_seen ? fmtDbTime(t.last_seen) : '-'}</span>
       ${underTest[t.imei] ? `<span style="color:#f4a261;font-size:11px">🧪 自動測試中（${underTest[t.imei].owner}）— 手動操作會干擾測試</span>` : ''}
-    </div>`).join('');
+    </div>`;
+  const near = shown.filter(recent), old = shown.filter(t => !recent(t));
+  // setBoxHtml: the 5 s refresh leaves an opened "others" group open
+  setBoxHtml(list,
+    (near.length ? near.map(row).join('') : '<div class="muted">最近 24 小時沒有終端連線</div>') +
+    (old.length ? `<details style="margin-top:4px"><summary class="muted" style="cursor:pointer">其他 ${old.length} 台（超過 24 小時沒連線）</summary>${old.map(row).join('')}</details>` : ''));
 }
 
 // ── WS Push ───────────────────────────────────────────────────────────────────
@@ -424,6 +437,7 @@ function setTlFilter(f) {
   renderTimeline();
 }
 
+const RECENT_MS = 24 * 3600 * 1000;
 const dbMs = s => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? 0 : d.getTime(); };
 
 // HTTPS calls, WS messages and this page's operations in one list, newest first
