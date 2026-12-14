@@ -4,101 +4,145 @@
 <meta charset="UTF-8">
 <title>Mock Jihan Server — 主控台</title>
 <style>
+  /* Soft dark palette: low-contrast surfaces, muted accents */
+  :root {
+    color-scheme: dark;   /* dark scrollbars and file picker */
+    --bg: #1b1e24; --panel: #23272f; --panel2: #2a2f39; --line: #343a46; --hover: #303644;
+    --text: #d5d9e0; --muted: #8a93a3; --dim: #636c7b;
+    --accent: #82a8f0; --accent-bg: #2a3650;
+    --green: #93c47d; --green-bg: #24352a;
+    --red: #e3868c; --red-bg: #3f272b;
+    --orange: #dfb173; --orange-bg: #3b3123;
+    --purple: #b8a3e6; --purple-bg: #322c44;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono CJK TC", monospace;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: monospace; background: #1a1a2e; color: #e0e0e0; padding: 20px; }
-  h1 { color: #00d4ff; margin: 0; font-size: 22px; }
-  a { color: #5599cc; }
-  .muted { font-size: 12px; color: #889; }
+  body { font-family: -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg); color: var(--text); padding: 16px 20px; font-size: 13px; }
+  a { color: var(--accent); }
+  h1 { color: var(--accent); font-size: 19px; font-weight: 600; }
+  h2 { color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .muted { font-size: 12px; color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  select, input { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    padding: 6px 10px; border-radius: 6px; font: inherit; width: 100%; }
+  select:focus, input:focus { outline: none; border-color: var(--accent); }
+
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); padding: 7px 12px; }
+  button:hover { background: var(--hover); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent-bg); color: var(--accent); border-color: #3b4c70; }
+  button.danger  { background: var(--red-bg); color: var(--red); border-color: #5a3439; }
+  button.warn    { background: var(--orange-bg); color: var(--orange); border-color: #57462d; }
+  button small { display: block; font-size: 10px; opacity: 0.7; margin-top: 1px; font-family: var(--mono); }
+  button.mini { font-size: 11px; padding: 2px 8px; }
+
   .topbar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-  .status-bar { background: #0f1b33; border: 1px solid #0f3460; border-radius: 8px; padding: 8px 14px;
-    margin-bottom: 14px; font-size: 13px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; min-height: 38px; }
-  .status-bar .warn-chip { background: #3a0d12; color: #ff8a8a; border: 1px solid #e63946; border-radius: 4px;
-    padding: 2px 8px; cursor: pointer; }
-  .status-bar .note-chip { background: #2a1d05; color: #f4a261; border: 1px solid #f4a261; border-radius: 4px;
-    padding: 2px 8px; cursor: pointer; }
-  .main-grid { display: grid; grid-template-columns: minmax(340px, 400px) 1fr; gap: 16px; align-items: start; }
-  button small { display: block; font-size: 10px; font-weight: normal; opacity: 0.75; margin-top: 1px; }
-  button.mini { font-size: 11px; padding: 2px 8px; font-weight: normal; }
-  .info { cursor: pointer; color: #5599cc; font-size: 13px; margin-left: 4px; user-select: none; }
-  .info:hover { color: #00d4ff; }
-  .tl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-  .tabs button { background: #0f3460; color: #aac; font-weight: normal; padding: 4px 12px; margin-right: 2px; }
-  .tabs button.on { background: #00d4ff; color: #1a1a2e; font-weight: bold; }
-  .card.section { margin-top: 12px; padding: 0; }
-  .section > summary { cursor: pointer; padding: 12px 16px; list-style: none; display: flex; gap: 12px; align-items: baseline; }
-  .section > summary::-webkit-details-marker { display: none; }
-  .section > summary::before { content: '▸'; color: #5599cc; }
-  .section[open] > summary::before { content: '▾'; }
-  .card.section[open] { padding-bottom: 14px; }
-  .section > :not(summary) { margin-left: 16px; margin-right: 16px; }
-  .sec-title { color: #ccd; font-weight: bold; font-size: 14px; }
-  .sec-sum { font-size: 12px; color: #889; }
-  .sec-sum.alert { color: #ff8a8a; }
-  .sec-sum.busy { color: #f4a261; }
-  .tl-item { border-bottom: 1px solid #1c1c2c; padding: 3px 0; }
-  .tl-item .dir { margin-left: 14px; word-break: break-all; }
-  h2 { color: #aaa; font-size: 14px; margin: 16px 0 8px; }
-  .card { background: #16213e; border: 1px solid #0f3460; border-radius: 8px; padding: 16px; }
-  select, input { background: #0f3460; border: 1px solid #00d4ff; color: #e0e0e0;
-    padding: 6px 10px; border-radius: 4px; font-family: monospace; width: 100%; margin-bottom: 8px; }
-  #confirm-banner { display:none; background:#1a3a1a; border:2px solid #00ff88;
-    border-radius:8px; padding:12px 16px; margin-bottom:16px;
-    color:#00ff88; font-size:13px; animation: flashIn 0.3s ease; }
-  @keyframes flashIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
-  button { background: #00d4ff; color: #1a1a2e; border: none; padding: 8px 16px;
-    border-radius: 4px; cursor: pointer; font-weight: bold; font-family: monospace; }
-  button:hover { background: #00b4d8; }
-  button.danger { background: #e63946; color: white; }
-  button.warn  { background: #f4a261; color: #1a1a2e; }
-  .log-box { background: #0f0f1a; border: 1px solid #333; border-radius: 4px;
-    padding: 10px; height: 280px; overflow-y: auto; font-size: 12px; line-height: 1.6; }
-  .log-box .recv { color: #90ee90; }
-  .log-box .send { color: #87ceeb; }
-  .log-box .api  { color: #ffd700; }
-  .tag { display: inline-block; padding: 1px 6px; border-radius: 3px;
-    font-size: 11px; margin-right: 4px; }
-  .tag.recv { background: #1a4a1a; color: #90ee90; }
-  .tag.send { background: #1a2a4a; color: #87ceeb; }
-  .tag.api  { background: #4a3a00; color: #ffd700; }
-  .tag.dev  { background: #1a4a1a; color: #90ee90; }   /* 板子 → mock */
-  .tag.srv  { background: #1a2a4a; color: #87ceeb; }   /* mock → 板子 */
-  .tag.web  { background: #3a2a4a; color: #d8b4fe; }   /* 這個網頁自己 */
-  .api-entry { border-bottom: 1px solid #1c1c2c; padding: 3px 0; }
-  .api-entry .dir { margin-left: 14px; word-break: break-all; }
-  .log-box details summary { cursor: pointer; }
-  .log-box details .cl { display: none; color: #5599cc; }
-  .log-box details[open] .pv { display: none; }
-  .log-box details[open] .cl { display: inline; }
-  .hint { font-size: 11px; color: #7a8aa0; line-height: 1.6; margin-top: 4px; }
-  .hint b { color: #a8b8d0; font-weight: normal; font-family: monospace; }
-  #terminals-list { font-size: 13px; }
-  .terminal-row { display: flex; align-items: center; gap: 8px; margin: 4px 0;
-    background: #0f3460; padding: 6px 10px; border-radius: 4px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #00ff88; }
-  .dot.off { background: #555; }
-  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-  .group-label { font-size: 11px; color: #5599cc; text-transform: uppercase;
-    letter-spacing: 1px; margin-top: 14px; margin-bottom: 2px;
-    border-bottom: 1px solid #1a3a5a; padding-bottom: 3px; }
-  /* Fault Injection */
-  .fi-btn { background: #111827; color: #667; border: 1px solid #2a3a4a;
-    padding: 4px 11px; border-radius: 4px; cursor: pointer;
-    font-family: monospace; font-size: 12px; transition: border-color 0.1s, color 0.1s; }
-  .fi-btn:hover { border-color: #00d4ff; color: #ccc; }
-  .fi-active-ok   { background: #071a10 !important; border-color: #00ff88 !important; color: #00ff88 !important; }
-  .fi-active-err  { background: #1f0a0a !important; border-color: #e63946 !important; color: #e63946 !important; }
-  .fi-active-warn { background: #1f1005 !important; border-color: #f4a261 !important; color: #f4a261 !important; }
-  .fi-label { font-size: 12px; color: #aaa; font-family: monospace; padding-top: 2px; }
+  .status-bar { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px;
+    margin-bottom: 12px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; min-height: 40px; }
+  .chip { border-radius: 5px; padding: 2px 9px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
+  .chip.alert { background: var(--red-bg); color: var(--red); border-color: #5a3439; }
+  .chip.busy  { background: var(--orange-bg); color: var(--orange); border-color: #57462d; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .dot.off { background: var(--dim); }
+
+  #confirm-banner { display: none; background: var(--green-bg); border: 1px solid #3e5a44; color: var(--green);
+    border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; animation: flashIn 0.3s ease; }
+  #confirm-banner b { color: #b5dba3; }
+  @keyframes flashIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+  .main-grid { display: grid; grid-template-columns: minmax(300px, 360px) 1fr; gap: 14px; align-items: start; }
+  .group-label { font-size: 12px; color: var(--muted); margin: 14px 0 6px; padding-bottom: 4px;
+    border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .info { cursor: pointer; color: var(--accent); user-select: none; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.7; margin: 4px 0 6px; }
+  .hint b { color: var(--text); font-weight: 500; }
+  .terminal-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; background: var(--panel2);
+    padding: 5px 10px; border-radius: 6px; font-family: var(--mono); font-size: 12px; flex-wrap: wrap; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: -4px -2px 10px; }
+  .tabs > button { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+    color: var(--muted); padding: 8px 14px; }
+  .tabs > button:hover { color: var(--text); background: transparent; }
+  .tabs > button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .badge { display: inline-block; margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 9px;
+    background: var(--panel2); color: var(--muted); }
+  .badge.alert { background: var(--red-bg); color: var(--red); }
+  .badge.busy  { background: var(--orange-bg); color: var(--orange); }
+  .badge.new   { background: var(--accent-bg); color: var(--accent); }
+  .tab-pane[hidden] { display: none; }
+  .filters { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .filters button { font-size: 12px; padding: 3px 10px; border-radius: 12px; }
+  .filters button.on { background: var(--accent-bg); color: var(--accent); border-color: #3b4c70; }
+
+  /* List + detail */
+  .split { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 54%); gap: 10px;
+    height: calc(100vh - 215px); min-height: 440px; }
+  .list { overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: #1f232a; }
+  .row { display: grid; grid-template-columns: 62px 16px 1fr auto; gap: 6px; align-items: center;
+    padding: 5px 8px; border-bottom: 1px solid #2a2f38; cursor: pointer; font-size: 12px; }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--accent-bg); }
+  .row .t { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+  .row .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .row .what b { font-weight: 600; font-family: var(--mono); }
+  .row .sum { color: var(--muted); }
+  .row .code { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  .row .code.bad { color: var(--red); }
+  .row.date { display: block; cursor: default; color: var(--dim); font-size: 11px; background: #1b1e24; padding: 3px 8px; }
+  .detail { overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: #1f232a; padding: 10px 12px; }
+  .detail h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .detail .part { margin-bottom: 12px; }
+  .detail .part-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .detail pre { font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all;
+    background: #191c22; border: 1px solid #2a2f38; border-radius: 6px; padding: 8px 10px; color: #c9ced6; }
+  .dir-dev { color: var(--green); } .dir-srv { color: var(--accent); } .dir-web { color: var(--purple); }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11px; }
+  .tag.dev { background: var(--green-bg); color: var(--green); }
+  .tag.srv { background: var(--accent-bg); color: var(--accent); }
+  .tag.web { background: var(--purple-bg); color: var(--purple); }
+  .tag.kind { background: var(--panel2); color: var(--muted); font-family: var(--mono); }
+  .empty { color: var(--dim); padding: 14px; }
+
+  /* Fault injection */
+  .fi-btn { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); padding: 3px 10px;
+    font-family: var(--mono); font-size: 12px; }
+  .fi-btn:hover { color: var(--text); border-color: var(--accent); }
+  .fi-active-ok   { background: var(--green-bg) !important; border-color: #3e5a44 !important; color: var(--green) !important; }
+  .fi-active-err  { background: var(--red-bg) !important; border-color: #5a3439 !important; color: var(--red) !important; }
+  .fi-active-warn { background: var(--orange-bg) !important; border-color: #57462d !important; color: var(--orange) !important; }
+  .fi-label { font-size: 12px; }
+  .fi-on { background: #2b2326; border-radius: 6px; }
+  #fault-table > div { padding: 6px 8px; }
+
+  /* OTA / printer */
+  .ota-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--panel2);
+    border-radius: 6px; padding: 7px 10px; margin: 5px 0; font-size: 12px; }
+  .ota-row .actions { margin-left: auto; display: flex; gap: 4px; }
+  .ota-row .actions button { font-size: 11px; padding: 3px 9px; }
+  .step-done { color: var(--accent); } .step-ok { color: var(--green); } .step-todo { color: var(--dim); }
+  .prow { grid-template-columns: 62px 1fr auto; }
+  .bad { color: var(--red); }
+
+  @media (max-width: 1150px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .split { grid-template-columns: 1fr; height: auto; }
+    .list, .detail { max-height: 60vh; }
+  }
 </style>
 </head>
 <body>
 <div class="topbar">
   <h1 id="page-title">🛰 Mock Jihan Server — 主控台</h1>
-  <span id="version-tag" class="muted">loading...</span>
+  <span id="version-tag" class="muted mono">loading...</span>
   <span id="lock-note" class="muted" style="display:none">只顯示、只操作這一台；<a href="/">全部終端的主控台</a></span>
 </div>
 
-<!-- Selected terminal at a glance: online, versions, what is switched on -->
+<!-- The selected terminal at a glance; chips jump to the matching tab -->
 <div id="status-bar" class="status-bar">—</div>
 
 <div id="confirm-banner"></div>
@@ -107,7 +151,7 @@
   <!-- Left: actions -->
   <div class="card">
     <div id="select-row">
-      <h2 style="margin-top:0">選擇終端</h2>
+      <h2>選擇終端</h2>
       <select id="imei-select" onchange="onSelectTerminal()"><option value="">— 選擇終端（不選＝紀錄顯示全部）—</option></select>
     </div>
 
@@ -117,16 +161,16 @@
       <b>下一筆拒絕／下一筆衝突</b>：不會馬上送東西給板子，而是設定這一台「下一筆」扣款確認的回應：402 板子會取消交易，409 板子會重試。只套用一次。
     </div>
     <div class="btn-row">
-      <button onclick="pushPaymentConfirm()" title="payment_confirm_request：通知板子這筆交易可以付款">允許付款<small>payment_confirm</small></button>
-      <button onclick="setConfirmReject('reject')" class="danger" title="下一筆扣款確認回 402">下一筆拒絕<small>confirm 回 402</small></button>
-      <button onclick="setConfirmReject('conflict')" class="warn" title="下一筆扣款確認回 409">下一筆衝突<small>confirm 回 409</small></button>
+      <button class="primary" onclick="pushPaymentConfirm()" title="payment_confirm_request">允許付款<small>payment_confirm</small></button>
+      <button class="danger" onclick="setConfirmReject('reject')" title="下一筆扣款確認回 402">下一筆拒絕<small>confirm 回 402</small></button>
+      <button class="warn" onclick="setConfirmReject('conflict')" title="下一筆扣款確認回 409">下一筆衝突<small>confirm 回 409</small></button>
     </div>
-    <div id="pending-confirm-info" class="muted" style="margin-top:4px"></div>
+    <div id="pending-confirm-info" class="muted mono" style="margin-top:4px"></div>
 
     <div class="group-label">系統 <span class="info" onclick="toggleHint('hint-sys')">ⓘ</span></div>
     <div class="hint" id="hint-sys" hidden>
       <b>上報狀態</b>：叫板子馬上打一次 status API；上報成功後板子的開機次數等計數會歸零。<br>
-      <b>查韌體更新</b>：叫板子馬上問 mock 有沒有新韌體。要先在下方「OTA 韌體更新」arm 檔案，沒 arm 按了不會更新；現金交易中會等交易結束。<br>
+      <b>查韌體更新</b>：叫板子馬上問 mock 有沒有新韌體。要先在「OTA」分頁 arm 檔案，沒 arm 按了不會更新；現金交易中會等交易結束。<br>
       <b>蜂鳴器</b>：1 短、2 長、3 兩聲、4 三聲，只有板子待機時會響。<br>
       <b>開始／停止收 log</b>：板子把除錯 log 經 WS 送上來（紀錄裡會出現 log），時間到會自己停。
     </div>
@@ -145,8 +189,8 @@
       兩個都會先跳確認視窗。
     </div>
     <div class="btn-row">
-      <button onclick="dangerPush('reboot_request', '重開機')" class="danger" title="reboot_request">重開機<small>reboot_request</small></button>
-      <button onclick="dangerPush('clear_request', '清掉對帳資料和 POS Queue，然後重開機')" class="danger" title="clear_request">清資料並重開<small>clear_request</small></button>
+      <button class="danger" onclick="dangerPush('reboot_request', '重開機')" title="reboot_request">重開機<small>reboot_request</small></button>
+      <button class="danger" onclick="dangerPush('clear_request', '清掉對帳資料和 POS Queue，然後重開機')" title="clear_request">清資料並重開<small>clear_request</small></button>
     </div>
 
     <div id="terminals-block">
@@ -155,68 +199,82 @@
     </div>
   </div>
 
-  <!-- Right: one timeline of everything -->
+  <!-- Right: tabs -->
   <div class="card">
-    <div class="tl-head">
-      <h2 style="margin:0">紀錄</h2>
-      <span class="tabs" id="tl-tabs">
+    <div class="tabs" id="tabs">
+      <button data-tab="log" onclick="setTab('log')">紀錄</button>
+      <button data-tab="printer" onclick="setTab('printer')">印表機報表<span class="badge" id="badge-printer" hidden></span></button>
+      <button data-tab="ota" onclick="setTab('ota')">OTA 韌體更新<span class="badge" id="badge-ota" hidden></span></button>
+      <button data-tab="fault" onclick="setTab('fault')">錯誤模擬<span class="badge" id="badge-fault" hidden></span></button>
+    </div>
+
+    <!-- Log: one line per event, the selected one in full on the right -->
+    <div class="tab-pane" id="pane-log">
+      <div class="filters" id="tl-filters">
         <button data-f="all" class="on" onclick="setTlFilter('all')">全部</button>
         <button data-f="api" onclick="setTlFilter('api')">HTTPS</button>
         <button data-f="ws" onclick="setTlFilter('ws')">WS</button>
         <button data-f="web" onclick="setTlFilter('web')">網頁操作</button>
-      </span>
-      <span class="info" onclick="toggleHint('hint-tl')">ⓘ</span>
-      <button class="mini" onclick="clearLog()" title="清掉網頁操作紀錄">清網頁操作</button>
+        <span style="width:8px"></span>
+        <button data-f="err" id="tl-err" onclick="toggleErrOnly()">只看錯誤</button>
+        <span class="info" style="margin-left:6px" onclick="toggleHint('hint-tl')">ⓘ</span>
+        <button class="mini" style="margin-left:auto" onclick="clearLog()" title="清掉這個分頁的網頁操作紀錄">清網頁操作</button>
+      </div>
+      <div class="hint" id="hint-tl" hidden>
+        最新的在最上面，時間是你電腦的時間。<span class="dir-dev">📟</span> 板子送給 mock、<span class="dir-srv">🖥</span> mock 送給板子、<span class="dir-web">🌐</span> 這個網頁的操作（只存在這個分頁）。
+        點一筆，右邊顯示完整內容；HTTPS 會分成板子送的 request 和 mock 回的 response。「只看錯誤」列出 HTTP 不是 200 的呼叫和失敗的操作。
+      </div>
+      <div class="split">
+        <div class="list" id="timeline-box"></div>
+        <div class="detail" id="timeline-detail"><div class="empty">點左邊一筆，這裡顯示完整內容</div></div>
+      </div>
     </div>
-    <div class="hint" id="hint-tl" hidden>
-      最新的在最上面，時間是你電腦的時間。<span class="tag dev">📟 板子 → mock</span> 是板子送來的，<span class="tag srv">🖥 mock → 板子</span> 是 mock 送出去的，<span class="tag web">🌐 你按了</span> 是這個網頁的操作（只存在這個分頁）。
-      HTTPS 每筆兩行：板子送的 request、mock 回的 response。超過 300 字的內容點開看全部。
+
+    <!-- Printer reports: list + full text -->
+    <div class="tab-pane" id="pane-printer" hidden>
+      <div class="hint">POST /api/v1/terminal/printer/report（Edimax 假設的格式，等雲端規格）；只保留最近 30 份，重開伺服器就清掉。
+        <button class="mini" onclick="refreshPrinter()">↻</button></div>
+      <div class="split">
+        <div class="list" id="printer-list"></div>
+        <div class="detail" id="printer-detail"><div class="empty">還沒有收到報表</div></div>
+      </div>
     </div>
-    <div class="log-box" id="timeline-box" style="height:calc(100vh - 230px);min-height:420px"></div>
+
+    <!-- OTA: progress first, then upload and files -->
+    <div class="tab-pane" id="pane-ota" hidden>
+      <div class="group-label" style="margin-top:0">進度 <span class="info" onclick="toggleHint('hint-ota')">ⓘ</span></div>
+      <div class="hint" id="hint-ota" hidden>
+        ① 選檔按 <b>上傳</b>（Ameba 主韌體 &lt;機種&gt;_v&lt;版本&gt;.bin 或 LTE 模組更新包）→ ② 按檔案那列的 <b>arm→選定</b>（板子下次問有沒有新韌體時，mock 就回「要更新」）→ ③ 按 <b>立刻觸發</b> 叫板子馬上問（或等它重開機時自己問）→ ④ 進度走到 <b>已驗證 ✅</b>。
+        <b>disarm</b> 取消 arm；<b>刪</b> 刪掉上傳的檔案。版號從檔名的 <b>_v&lt;版本&gt;</b> 讀出來。
+      </div>
+      <div id="ota-targets-list">—</div>
+      <div class="group-label">上傳</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="file" id="ota-file" style="flex:1">
+        <button class="primary" onclick="uploadOta()">上傳</button>
+      </div>
+      <div id="ota-upload-msg" class="muted" style="min-height:16px;margin-top:6px"></div>
+      <div class="group-label">已上傳檔案</div>
+      <div id="ota-files-list">Loading...</div>
+    </div>
+
+    <!-- Fault injection: active rows first -->
+    <div class="tab-pane" id="pane-fault" hidden>
+      <div class="hint">
+        設定某個 API 下次被板子呼叫時怎麼回，用來測試板子的錯誤處理。
+        <b>● 正常</b> 照常回應／<b>500</b> 回 HTTP 500／<b>Timeout</b> 不回應，板子等到逾時／<b>Bad JSON</b> 回 200 但內容不是 JSON／<b>斷線</b> 回 500 並斷開連線／<b>大回應</b> 正常成功，但回應超過 1024 bytes／<b>分批送</b> 正常成功，但 header 和內容隔 0.8 秒送。
+        設定會一直有效，測完記得按回「● 正常」。
+      </div>
+      <div id="fault-target-row" class="muted" style="margin:6px 0">
+        套用對象：
+        <label><input type="radio" name="fault-target" value="all" checked style="width:auto"> 全部裝置</label>
+        <label style="margin-left:10px"><input type="radio" name="fault-target" value="selected" style="width:auto"> 左上選擇的裝置</label>
+        <span style="color:var(--dim);margin-left:10px">（「全部裝置」不會套用到自動測試中的裝置）</span>
+      </div>
+      <div id="fault-table" style="display:grid;grid-template-columns:auto 1fr;row-gap:4px;align-items:start;margin-top:8px"></div>
+    </div>
   </div>
 </div>
-
-<!-- Less used: folded, the summary shows what is switched on -->
-<details class="card section" id="sec-fault">
-  <summary><span class="sec-title">錯誤模擬</span> <span class="sec-sum" id="sum-fault"></span></summary>
-  <div class="hint">
-    設定某個 API 下次被板子呼叫時怎麼回，用來測試板子的錯誤處理。
-    <b>● 正常</b> 照常回應／<b>500</b> 回 HTTP 500／<b>Timeout</b> 不回應，板子等到逾時／<b>Bad JSON</b> 回 200 但內容不是 JSON／<b>斷線</b> 回 500 並斷開連線／<b>大回應</b> 正常成功，但回應超過 1024 bytes／<b>分批送</b> 正常成功，但 header 和內容隔 0.8 秒送。
-    設定會一直有效，測完記得按回「● 正常」。
-  </div>
-  <div id="fault-target-row" class="muted" style="margin-top:6px">
-    套用對象：
-    <label><input type="radio" name="fault-target" value="all" checked> 全部裝置</label>
-    <label style="margin-left:10px"><input type="radio" name="fault-target" value="selected"> 上方選擇的裝置</label>
-    <span style="color:#556;margin-left:10px">（「全部裝置」不會套用到自動測試中的裝置）</span>
-  </div>
-  <div id="fault-table" style="display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:10px;align-items:start;margin-top:10px"></div>
-</details>
-
-<details class="card section" id="sec-ota">
-  <summary><span class="sec-title">OTA 韌體更新</span> <span class="sec-sum" id="sum-ota"></span></summary>
-  <div class="hint">
-    ① 選檔按 <b>上傳</b>（Ameba 主韌體 &lt;機種&gt;_v&lt;版本&gt;.bin 或 LTE 模組更新包）→ ② 按檔案那列的 <b>arm→選定</b>（板子下次問有沒有新韌體時，mock 就回「要更新」）→ ③ 按 <b>立刻觸發</b> 叫板子馬上問（或等它重開機時自己問）→ ④ 看進度走到 <b>已驗證 ✅</b>。
-    <b>disarm</b> 取消 arm；<b>刪</b> 刪掉上傳的檔案。版號從檔名的 <b>_v&lt;版本&gt;</b> 讀出來。
-  </div>
-  <div style="display:flex;gap:8px;align-items:center;margin:10px 0">
-    <input type="file" id="ota-file" style="width:auto;flex:1;margin:0">
-    <button onclick="uploadOta()">上傳</button>
-  </div>
-  <div id="ota-upload-msg" class="muted" style="min-height:16px;margin-bottom:8px"></div>
-  <div class="group-label">已上傳檔案</div>
-  <div id="ota-files-list" style="font-size:12px">Loading...</div>
-  <div class="group-label" style="margin-top:14px">Arm 狀態 / 驗證進度</div>
-  <div id="ota-targets-list" style="font-size:12px">—</div>
-</details>
-
-<details class="card section" id="sec-printer">
-  <summary><span class="sec-title">印表機報表</span> <span class="sec-sum" id="sum-printer"></span></summary>
-  <div class="hint">POST /api/v1/terminal/printer/report（Edimax 假設的格式，等雲端規格）；只保留最近 30 份，重開伺服器就清掉。
-    <button class="mini" onclick="refreshPrinter()">↻</button></div>
-  <div id="printer-list" style="font-size:12px;margin-top:8px">—</div>
-  <pre id="printer-text" style="font-size:12px;max-height:360px;overflow:auto;background:#0d1117;padding:8px;display:none"></pre>
-</details>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -225,6 +283,7 @@ const $ = id => document.getElementById(id);
 // people testing different terminals do not see or answer each other's (for SQA)
 const LOCK = (location.pathname.match(/^\/(\d{15})\/?$/) || [])[1] || null;
 const mine = imei => !LOCK || imei === LOCK;
+const PAGE_KEY = LOCK || 'main';   // per-page settings in localStorage
 let bannerPaymentId = null;   // product on the banner, until answered or closed
 if (LOCK) {
   document.title = `Mock Jihan — ${LOCK}`;
@@ -245,6 +304,49 @@ async function fetchJSON(url, opts) {
   return r.json();
 }
 
+function escText(t) {
+  return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// State shared by the status bar, the tab badges and the panes
+const state = { live: [], all: [], underTest: {}, faults: {}, ota: { files: [], targets: [] }, printer: [], api: [], ws: [], web: [] };
+
+// Redraw a box only when its HTML changed, so the 5 s refresh keeps scroll and open parts
+const boxHtml = new Map();
+function setBoxHtml(box, html) {
+  if (boxHtml.get(box.id) === html) return;
+  boxHtml.set(box.id, html);
+  box.innerHTML = html;
+}
+
+// ── Time ──────────────────────────────────────────────────────────────────────
+// Database times are UTC ('YYYY-MM-DD HH:MM:SS'); show them in the browser's local time
+const p2 = n => String(n).padStart(2, '0');
+const fmtTime = d => `${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const fmtClock = d => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const fmtDay = d => `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())}`;
+const dbMs = s => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? 0 : d.getTime(); };
+function fmtDbTime(s) { const ms = dbMs(s); return ms ? fmtTime(new Date(ms)) : escText(s); }
+const RECENT_MS = 24 * 3600 * 1000;
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+let tab = localStorage.getItem(`tab:${PAGE_KEY}`) || 'log';
+function setTab(t) {
+  tab = t;
+  localStorage.setItem(`tab:${PAGE_KEY}`, t);
+  document.querySelectorAll('#tabs > button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  for (const name of ['log', 'printer', 'ota', 'fault']) $(`pane-${name}`).hidden = name !== t;
+  if (t === 'printer') markPrinterSeen();
+}
+function setBadge(id, text, cls) {
+  const b = $(id);
+  b.hidden = !text;
+  b.textContent = text || '';
+  b.className = 'badge' + (cls ? ' ' + cls : '');
+}
+
+function toggleHint(id) { const h = $(id); h.hidden = !h.hidden; }
+
 // ── Terminals ─────────────────────────────────────────────────────────────────
 async function refreshTerminals() {
   const [live, all, products, testing] = await Promise.all([
@@ -255,31 +357,31 @@ async function refreshTerminals() {
   ]);
   const underTest = Object.fromEntries(testing.map(t => [t.terminal_id, t]));
   state.live = live; state.all = all; state.underTest = underTest;
+  const recent = t => live.includes(t.imei) || Date.now() - dbMs(t.last_seen) < RECENT_MS;
+
   const sel = $('imei-select');
   const prev = sel.value;
-  sel.innerHTML = '<option value="">— 選擇終端（不選＝紀錄顯示全部）—</option>';
-  // Online or seen in the last 24 h first; the rest (mostly self-test terminals) in their own group
-  const recent = t => live.includes(t.imei) || Date.now() - dbMs(t.last_seen) < RECENT_MS;
-  const groups = [['在線或 24 小時內連過', all.filter(recent)], ['超過 24 小時沒連線', all.filter(t => !recent(t))]];
-  for (const [label, ts] of groups) {
-    if (!ts.length) continue;
-    const g = document.createElement('optgroup');
-    g.label = label;
-    ts.forEach(t => {
-      const opt = document.createElement('option');
-      opt.value = t.imei;
-      opt.textContent = (live.includes(t.imei) ? t.imei : `${t.imei}（離線）`)
-        + (underTest[t.imei] ? `  [自動測試中: ${underTest[t.imei].owner}]` : '');
-      if (!live.includes(t.imei)) opt.style.color = '#888';
-      g.appendChild(opt);
-    });
-    sel.appendChild(g);
-  }
-  if (prev) sel.value = prev;
   if (LOCK) {
-    sel.innerHTML = `<option value="${LOCK}">${LOCK}${live.includes(LOCK) ? '' : ' (offline)'}</option>`;
+    sel.innerHTML = `<option value="${LOCK}">${LOCK}${live.includes(LOCK) ? '' : '（離線）'}</option>`;
     sel.value = LOCK;
     sel.disabled = true;
+  } else {
+    sel.innerHTML = '<option value="">— 選擇終端（不選＝紀錄顯示全部）—</option>';
+    // Online or seen in the last 24 h first; the rest (mostly self-test terminals) in their own group
+    for (const [label, ts] of [['在線或 24 小時內連過', all.filter(recent)], ['超過 24 小時沒連線', all.filter(t => !recent(t))]]) {
+      if (!ts.length) continue;
+      const g = document.createElement('optgroup');
+      g.label = label;
+      ts.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.imei;
+        opt.textContent = (live.includes(t.imei) ? t.imei : `${t.imei}（離線）`)
+          + (underTest[t.imei] ? `  [自動測試中: ${underTest[t.imei].owner}]` : '');
+        g.appendChild(opt);
+      });
+      sel.appendChild(g);
+    }
+    if (prev) sel.value = prev;
   }
 
   // Fallback for a product event the SSE connection missed
@@ -293,17 +395,15 @@ async function refreshTerminals() {
 
   // The terminal sent cancel (timeout or the buyer cancelled): the server dropped its product
   if (LOCK && bannerPaymentId && (!products[LOCK] || products[LOCK].payment_id !== bannerPaymentId)) {
-    const banner = $('confirm-banner');
-    banner.innerHTML = `<b style="color:#aaa">終端已取消（逾時或使用者取消）</b> &nbsp; payment_id ${bannerPaymentId}`;
+    $('confirm-banner').innerHTML = `<b style="color:var(--muted)">終端已取消（逾時或使用者取消）</b> &nbsp; payment_id ${bannerPaymentId}`;
     appendLog('recv', 'terminal cancelled', { imei: LOCK, payment_id: bannerPaymentId });
     bannerPaymentId = null;
   }
 
-  // Show pending payment_confirm info for selected terminal
-  const selectedImei = $('imei-select').value || prev;
-  const pending = products[selectedImei];
+  // Pending payment_confirm info for the selected terminal
+  const pending = products[sel.value || prev];
   $('pending-confirm-info').textContent = pending
-    ? `⏳ 待確認: payment_id=${pending.payment_id}  col=${pending.column}  price=${pending.price}`
+    ? `⏳ 待確認：payment_id ${pending.payment_id}  貨道 ${pending.column}  ${pending.price} 円`
     : '';
 
   renderStatus();
@@ -312,19 +412,23 @@ async function refreshTerminals() {
   if (shown.length === 0) { list.textContent = LOCK ? `${LOCK} 還沒有連過這台伺服器` : '還沒有終端連過這台伺服器'; return; }
   const row = t => `
     <div class="terminal-row">
-      <div class="dot ${live.includes(t.imei) ? '' : 'off'}"></div>
+      <span class="dot ${live.includes(t.imei) ? '' : 'off'}"></span>
       <span>${t.imei}</span>
-      <span style="color:#888;font-size:11px">最後連線：${t.last_seen ? fmtDbTime(t.last_seen) : '-'}</span>
-      ${underTest[t.imei] ? `<span style="color:#f4a261;font-size:11px">🧪 自動測試中（${underTest[t.imei].owner}）— 手動操作會干擾測試</span>` : ''}
+      <span class="muted" style="font-size:11px">最後連線：${t.last_seen ? fmtDbTime(t.last_seen) : '-'}</span>
+      ${underTest[t.imei] ? `<span style="color:var(--orange);font-size:11px">🧪 自動測試中（${escText(underTest[t.imei].owner)}），手動操作會干擾測試</span>` : ''}
     </div>`;
   const near = shown.filter(recent), old = shown.filter(t => !recent(t));
-  // setBoxHtml: the 5 s refresh leaves an opened "others" group open
   setBoxHtml(list,
     (near.length ? near.map(row).join('') : '<div class="muted">最近 24 小時沒有終端連線</div>') +
     (old.length ? `<details style="margin-top:4px"><summary class="muted" style="cursor:pointer">其他 ${old.length} 台（超過 24 小時沒連線）</summary>${old.map(row).join('')}</details>` : ''));
 }
 
-// ── WS Push ───────────────────────────────────────────────────────────────────
+function onSelectTerminal() {
+  tlSel = null;
+  refreshApiLog(); refreshWsLog(); refreshFaults(); refreshOta(); refreshPrinter(); renderStatus();
+}
+
+// ── WS push ───────────────────────────────────────────────────────────────────
 function getSelectedImei() {
   const v = $('imei-select').value;
   if (!v) { alert('請先在左上方選擇終端'); return null; }
@@ -339,8 +443,7 @@ async function push(type, extra = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ imei, type, ...extra }),
   });
-  appendLog('send', type, { imei, type, ...extra });
-  console.log('push result:', res);
+  appendLog('send', res && res.ok === false ? `❌ ${type}（推送失敗，終端不在線）` : type, { imei, type, ...extra });
 }
 
 async function dangerPush(type, label) {
@@ -348,12 +451,6 @@ async function dangerPush(type, label) {
   if (!imei) return;
   if (!confirm(`確定要叫 ${imei} ${label}？`)) return;
   push(type);
-}
-
-function toggleHint(id) { const h = $(id); h.hidden = !h.hidden; }
-
-function onSelectTerminal() {
-  refreshApiLog(); refreshWsLog(); refreshFaults(); refreshOta(); renderStatus();
 }
 
 function pushBuzzer() {
@@ -378,11 +475,9 @@ async function setConfirmReject(mode) {
 async function pushPaymentConfirm() {
   const imei = getSelectedImei();
   if (!imei) return;
-
-  // Try to get payment_id from latest product API call
+  // payment_id of the terminal's latest product call
   const products = await fetchJSON('/ctrl/latest-products');
   const latest = products[imei];
-
   let payment_id;
   if (latest) {
     payment_id = latest.payment_id;
@@ -391,159 +486,188 @@ async function pushPaymentConfirm() {
     payment_id = prompt('找不到待確認交易，請手動輸入 payment_id:');
     if (!payment_id) return;
   }
-
   push('payment_confirm_request', { payment_id });
 }
 
-// ── Logs ──────────────────────────────────────────────────────────────────────
-// Database times are UTC ('YYYY-MM-DD HH:MM:SS'); show them in the browser's local time
-function fmtTime(d) {
-  const p = n => String(n).padStart(2, '0');
-  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
-function fmtDbTime(s) {
-  const d = new Date(String(s).replace(' ', 'T') + 'Z');
-  return isNaN(d) ? escText(s) : fmtTime(d);
-}
-
-const DIR_TAG = {
-  dev: '<span class="tag dev">📟 板子 → mock</span>',
-  srv: '<span class="tag srv">🖥 mock → 板子</span>',
-};
-
-// Long JSON (POS data, printer reports) folds behind its first 300 characters
-function jsonCell(text) {
-  const t = escText(text || '');
-  if (t.length <= 300) return `<span style="color:#ccc">${t}</span>`;
-  return `<details style="display:inline"><summary style="color:#ccc"><span class="pv">${t.slice(0, 300)}…<span style="color:#5599cc">（共 ${t.length} 字，點開看全部）</span></span><span class="cl">收起</span></summary><span style="color:#ccc">${t}</span></details>`;
-}
-
-// State shared by the status bar, the section summaries and the timeline
-const state = { live: [], all: [], underTest: {}, faults: {}, ota: { files: [], targets: [] }, printer: [], api: [], ws: [], web: [] };
-let tlFilter = 'all';
+// ── Timeline (list + detail) ──────────────────────────────────────────────────
+let tlFilter = 'all', tlErrOnly = false, tlSel = null, webSeq = 0;
 
 // Operations of this page (buttons pressed, notices it got): kept only in this tab
 function appendLog(direction, type, payload) {
-  state.web.push({ t: Date.now(), direction, type, payload });
+  state.web.push({ id: ++webSeq, t: Date.now(), direction, type, payload });
   if (state.web.length > 200) state.web.shift();
   renderTimeline();
 }
-
-function clearLog() { state.web = []; renderTimeline(); }
+function clearLog() { state.web = []; if (tlSel && tlSel[0] === 'x') tlSel = null; renderTimeline(); }
 
 function setTlFilter(f) {
   tlFilter = f;
-  document.querySelectorAll('#tl-tabs button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+  document.querySelectorAll('#tl-filters button[data-f]').forEach(b => { if (b.dataset.f !== 'err') b.classList.toggle('on', b.dataset.f === f); });
   renderTimeline();
 }
-
-const RECENT_MS = 24 * 3600 * 1000;
-const dbMs = s => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? 0 : d.getTime(); };
-
-// HTTPS calls, WS messages and this page's operations in one list, newest first
-function renderTimeline() {
-  const showImei = !$('imei-select').value;
-  const who = imei => showImei ? ` <span style="color:#666">${escText(imei)}</span>` : '';
-  const items = [];
-  if (tlFilter === 'all' || tlFilter === 'api') for (const l of state.api) {
-    const code = l.status_code && l.status_code !== 200 ? ` <span style="color:#e63946">HTTP ${l.status_code}</span>` : '';
-    items.push({ t: dbMs(l.created_at), html:
-      `<span style="color:#555">${fmtDbTime(l.created_at)}</span> <span class="tag api">HTTPS</span> ` +
-      `<b style="color:#ffd700">${escText(l.api_name)}</b> <span style="color:#aaa">${API_LABEL[l.api_name] || ''}</span>${who(l.imei)}` +
-      `<div class="dir">${DIR_TAG.dev} ${jsonCell(l.request_body)}</div>` +
-      `<div class="dir">${DIR_TAG.srv}${code} ${jsonCell(l.response_body)}</div>` });
-  }
-  if (tlFilter === 'all' || tlFilter === 'ws') for (const m of state.ws) {
-    items.push({ t: dbMs(m.created_at), html:
-      `<span style="color:#555">${fmtDbTime(m.created_at)}</span> <span class="tag send">WS</span> ` +
-      `${m.direction === 'recv' ? DIR_TAG.dev : DIR_TAG.srv} <b>${escText(m.type)}</b>${who(m.imei)} ${jsonCell(m.payload)}` });
-  }
-  if (tlFilter === 'all' || tlFilter === 'web') for (const w of state.web) {
-    items.push({ t: w.t, html:
-      `<span style="color:#555">${fmtTime(new Date(w.t))}</span> <span class="tag web">🌐 ${w.direction === 'send' ? '你按了' : '網頁收到'}</span> ` +
-      `<b>${escText(w.type)}</b> <span style="color:#888">${escText(JSON.stringify(w.payload))}</span>` });
-  }
-  // Same second: this page's click first, then what it caused (sort is stable)
-  items.sort((x, y) => y.t - x.t);
-  const empty = { all: '還沒有紀錄', api: '沒有 HTTPS 紀錄', ws: '沒有 WS 訊息', web: '這個分頁還沒有操作' }[tlFilter];
-  setBoxHtml($('timeline-box'), items.length
-    ? items.map(i => `<div class="tl-item">${i.html}</div>`).join('')
-    : `<div style="color:#555">（${empty}）</div>`);
-}
-
-// The logs refresh every 5 s; redraw only on change so an opened long entry stays open
-const boxHtml = new Map();
-function setBoxHtml(box, html) {
-  if (boxHtml.get(box.id) === html) return;
-  boxHtml.set(box.id, html);
-  box.innerHTML = html;
-}
+function toggleErrOnly() { tlErrOnly = !tlErrOnly; $('tl-err').classList.toggle('on', tlErrOnly); renderTimeline(); }
 
 const API_LABEL = {
-  token: '取得 token', status: '上報狀態', product: '商品選擇查價', confirm: '扣款確認',
+  token: '取得 token', status: '上報狀態', product: '商品查價', confirm: '扣款確認',
   cancel: '取消交易', close: '結帳', notify: '上傳交易（POS）', batch: '每日對帳',
-  ota: '查韌體更新（firmware_update）', printer: '上傳印表機報表',
+  ota: '查韌體更新', printer: '上傳印表機報表',
 };
+const WS_LABEL = {
+  status_request: '叫板子上報狀態', firmware_update: '叫板子查韌體更新', reboot_request: '叫板子重開機',
+  clear_request: '叫板子清資料並重開', buzzer_request: '蜂鳴器', log_start_request: '開始收 log',
+  log_stop_request: '停止收 log', payment_confirm_request: '允許付款', log: '板子送來的 log',
+};
+
+const parseJSON = t => { try { return JSON.parse(t); } catch (_) { return null; } };
+// A few fields that tell one call from the next, for the one-line row
+function apiSummary(l) {
+  const q = parseJSON(l.request_body) || {}, r = parseJSON(l.response_body) || {};
+  switch (l.api_name) {
+    case 'product': return [q.column_number && `貨道 ${q.column_number}`, q.price != null && `${q.price} 円`].filter(Boolean).join(' ');
+    case 'confirm': case 'cancel': return q.reason ? `原因 ${q.reason}` : '';
+    case 'status': case 'ota': return [q.version && `v${q.version}`, q.reason].filter(Boolean).join(' ') + (l.api_name === 'ota' && r.needs_update ? ' → 要更新' : '');
+    case 'printer': return [q.result, q.trigger].filter(Boolean).join(' ');
+    default: return '';
+  }
+}
+
+function tlItems() {
+  const items = [];
+  const want = k => tlFilter === 'all' || tlFilter === k;
+  if (want('api')) for (const l of state.api) {
+    const bad = l.status_code && l.status_code !== 200;
+    if (tlErrOnly && !bad) continue;
+    items.push({ key: `a${l.id}`, t: dbMs(l.created_at), dir: 'dev', imei: l.imei, kind: 'HTTPS',
+      name: l.api_name, label: API_LABEL[l.api_name] || '', sum: apiSummary(l), code: l.status_code || 200, bad, src: l });
+  }
+  if (want('ws')) for (const m of state.ws) {
+    if (tlErrOnly) continue;
+    const pl = parseJSON(m.payload) || {};
+    items.push({ key: `w${m.id}`, t: dbMs(m.created_at), dir: m.direction === 'recv' ? 'dev' : 'srv', imei: m.imei, kind: 'WS',
+      name: m.type, label: WS_LABEL[m.type] || '', sum: pl.payment_id ? `payment_id ${pl.payment_id}` : (pl.buzzer ? `模式 ${pl.buzzer}` : ''), src: m });
+  }
+  if (want('web')) for (const w of state.web) {
+    const bad = /❌|FAILED/.test(w.type);
+    if (tlErrOnly && !bad) continue;
+    items.push({ key: `x${w.id}`, t: w.t, dir: 'web', kind: '網頁', name: w.type,
+      label: w.direction === 'send' ? '你按了' : '網頁收到', sum: '', bad, src: w });
+  }
+  // Same second: this page's click first, then what it caused (sort is stable)
+  return items.sort((x, y) => y.t - x.t);
+}
+
+const DIR_ICON = { dev: '<span class="dir-dev" title="板子 → mock">📟</span>', srv: '<span class="dir-srv" title="mock → 板子">🖥</span>', web: '<span class="dir-web" title="這個網頁">🌐</span>' };
+
+function renderTimeline() {
+  const items = tlItems();
+  const showImei = !$('imei-select').value;
+  let day = '';
+  const rows = [];
+  for (const i of items) {
+    const d = new Date(i.t), dk = fmtDay(d);
+    if (dk !== day) { day = dk; rows.push(`<div class="row date">${dk}</div>`); }
+    rows.push(`<div class="row${i.key === tlSel ? ' sel' : ''}" data-key="${i.key}" onclick="selectTl('${i.key}')">` +
+      `<span class="t">${fmtClock(d)}</span>${DIR_ICON[i.dir]}` +
+      `<span class="what"><b>${escText(i.name)}</b> <span class="sum">${escText([i.label, i.sum].filter(Boolean).join('　'))}</span>` +
+      `${showImei && i.imei ? ` <span class="muted mono" style="font-size:11px">${i.imei}</span>` : ''}</span>` +
+      `<span class="code${i.bad ? ' bad' : ''}">${i.kind === 'HTTPS' ? i.code : i.kind}</span></div>`);
+  }
+  const empty = { all: '還沒有紀錄', api: '沒有 HTTPS 紀錄', ws: '沒有 WS 訊息', web: '這個分頁還沒有操作' }[tlFilter];
+  setBoxHtml($('timeline-box'), rows.length ? rows.join('') : `<div class="empty">（${tlErrOnly ? '沒有錯誤' : empty}）</div>`);
+  renderTlDetail(items);
+}
+
+function selectTl(key) {
+  tlSel = key;
+  document.querySelectorAll('#timeline-box .row.sel').forEach(r => r.classList.remove('sel'));
+  const r = document.querySelector(`#timeline-box .row[data-key="${key}"]`);
+  if (r) r.classList.add('sel');
+  boxHtml.set('timeline-box', $('timeline-box').innerHTML);
+  renderTlDetail(tlItems());
+}
+
+// Pretty JSON when it parses, the raw text otherwise
+const pretty = t => { const o = typeof t === 'string' ? parseJSON(t) : t; return escText(o != null && typeof o === 'object' ? JSON.stringify(o, null, 2) : String(t ?? '')); };
+const copyBtn = id => `<button class="mini" onclick="copyText('${id}', this)">複製</button>`;
+
+function renderTlDetail(items) {
+  const i = tlSel && items.find(x => x.key === tlSel);
+  let html;
+  if (!i) html = '<div class="empty">點左邊一筆，這裡顯示完整內容</div>';
+  else {
+    const when = fmtTime(new Date(i.t)), s = i.src;
+    const head = `<h3><span class="tag kind">${i.kind}</span><span class="mono">${escText(i.name)}</span><span class="muted">${escText(i.label)}</span><span class="muted mono">${when}</span>${i.imei ? `<span class="muted mono">${i.imei}</span>` : ''}</h3>`;
+    if (i.kind === 'HTTPS') {
+      html = head +
+        `<div class="part"><div class="part-head"><span class="tag dev">📟 板子 → mock（request）</span>${copyBtn('tl-req')}</div><pre id="tl-req">${pretty(s.request_body)}</pre></div>` +
+        `<div class="part"><div class="part-head"><span class="tag srv">🖥 mock → 板子（response）</span><span class="mono ${i.bad ? 'bad' : 'muted'}">HTTP ${i.code}</span>${copyBtn('tl-res')}</div><pre id="tl-res">${pretty(s.response_body)}</pre></div>`;
+    } else if (i.kind === 'WS') {
+      html = head + `<div class="part"><div class="part-head"><span class="tag ${i.dir}">${i.dir === 'dev' ? '📟 板子 → mock' : '🖥 mock → 板子'}</span>${copyBtn('tl-ws')}</div><pre id="tl-ws">${pretty(s.payload)}</pre></div>`;
+    } else {
+      html = head + `<div class="part"><div class="part-head"><span class="tag web">🌐 ${escText(i.label)}</span>${copyBtn('tl-web')}</div><pre id="tl-web">${pretty(s.payload)}</pre></div>`;
+    }
+  }
+  setBoxHtml($('timeline-detail'), html);
+}
+
+// btn: the clicked button, passed in because window.event is gone after an await
+async function copyText(id, btn) {
+  const text = $(id).textContent;
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  };
+  try {
+    // The clipboard API can wait on a permission prompt; give up after 1 s
+    await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 1000))]);
+  } catch (_) { fallback(); }
+  if (btn) { const o = btn.textContent; btn.textContent = '已複製'; setTimeout(() => { btn.textContent = o; }, 1500); }
+}
 
 async function refreshApiLog() {
   const imei = $('imei-select').value;
-  const url = imei ? `/ctrl/logs?limit=50&imei=${encodeURIComponent(imei)}` : '/ctrl/logs?limit=50';
-  state.api = await fetchJSON(url);
+  state.api = await fetchJSON(imei ? `/ctrl/logs?limit=80&imei=${encodeURIComponent(imei)}` : '/ctrl/logs?limit=80');
   renderTimeline();
   renderStatus();
 }
 
 async function refreshWsLog() {
   const imei = $('imei-select').value;
-  const url = imei ? `/ctrl/ws-messages?limit=100&imei=${encodeURIComponent(imei)}` : '/ctrl/ws-messages?limit=100';
-  state.ws = await fetchJSON(url);
+  state.ws = await fetchJSON(imei ? `/ctrl/ws-messages?limit=100&imei=${encodeURIComponent(imei)}` : '/ctrl/ws-messages?limit=100');
   renderTimeline();
 }
 
 // ── Status bar ────────────────────────────────────────────────────────────────
-function faultsFor(imei) {
-  // A fault for one terminal, or for all of them (imei null), applies to that terminal
-  return Object.entries(state.faults).filter(([, f]) => f && f.mode && (!imei || !f.imei || f.imei === imei));
-}
-
-function otaFor(imei) {
-  return state.ota.targets.filter(t => t.state !== 'verified' && t.state !== 'already_current' && (!imei || t.imei === imei || t.imei === '*'));
-}
-
-const openSection = id => { $(id).open = true; $(id).scrollIntoView({ behavior: 'smooth' }); };
+// A fault for one terminal, or for all of them (imei null), applies to that terminal
+const faultsFor = imei => Object.entries(state.faults).filter(([, f]) => f && f.mode && (!imei || !f.imei || f.imei === imei));
+const otaBusy = t => t.state !== 'verified' && t.state !== 'already_current';
+const otaFor = imei => state.ota.targets.filter(t => otaBusy(t) && (!imei || t.imei === imei || t.imei === '*'));
 
 function renderStatus() {
   const imei = $('imei-select').value;
   const parts = [];
   if (!imei) {
-    parts.push(`<span>未選擇終端</span><span class="muted">在線 ${state.live.length} 台；右邊紀錄顯示全部終端</span>`);
+    parts.push(`<span>未選擇終端</span><span class="muted">在線 ${state.live.length} 台；紀錄顯示全部終端</span>`);
   } else {
     const on = state.live.includes(imei);
     const t = state.all.find(x => x.imei === imei);
-    parts.push(`<span><span class="dot ${on ? '' : 'off'}" style="display:inline-block"></span> ${on ? '在線' : '離線'}</span>`);
-    parts.push(`<b>${imei}</b>`);
+    parts.push(`<span><span class="dot ${on ? '' : 'off'}"></span> ${on ? '在線' : '離線'}</span>`, `<b class="mono">${imei}</b>`);
     // Versions: the newest request from this terminal that reports them
     let ver = null;
-    for (const l of state.api) {
-      try { const r = JSON.parse(l.request_body || '{}'); if (r.version) { ver = r; break; } } catch (_) {}
-    }
-    if (ver) parts.push(`<span class="muted">Ameba <b style="color:#ccd">${escText(ver.version)}</b>${ver.lte_version ? ` · LTE ${escText(ver.lte_version)}` : ''}</span>`);
+    for (const l of state.api) { const r = parseJSON(l.request_body); if (r && r.version) { ver = r; break; } }
+    if (ver) parts.push(`<span class="muted">Ameba <b style="color:var(--text)">${escText(ver.version)}</b>${ver.lte_version ? ` · LTE ${escText(ver.lte_version)}` : ''}</span>`);
     if (t && t.last_seen) parts.push(`<span class="muted">最後連線 ${fmtDbTime(t.last_seen)}</span>`);
-    if (state.underTest[imei]) parts.push(`<span class="note-chip">🧪 自動測試中（${escText(state.underTest[imei].owner)}），手動操作會干擾測試</span>`);
+    if (state.underTest[imei]) parts.push(`<span class="chip busy">🧪 自動測試中（${escText(state.underTest[imei].owner)}），手動操作會干擾測試</span>`);
   }
   const f = faultsFor(imei);
-  if (f.length) parts.push(`<span class="warn-chip" onclick="openSection('sec-fault')" title="點一下打開錯誤模擬">⚠ 錯誤模擬 ${f.length} 個啟用中：${f.map(([r, x]) => `${r} → ${MODE_LABEL[x.mode] || x.mode}`).join('、')}</span>`);
+  if (f.length) parts.push(`<span class="chip alert" onclick="setTab('fault')" title="到錯誤模擬分頁">⚠ 錯誤模擬 ${f.length} 個啟用中：${f.map(([r, x]) => `${r} → ${MODE_LABEL[x.mode] || x.mode}`).join('、')}</span>`);
   const o = otaFor(imei);
-  if (o.length) parts.push(`<span class="note-chip" onclick="openSection('sec-ota')" title="點一下打開 OTA">OTA：${o.map(x => `${escText(x.filename || '(檔案已刪)')} → ${OTA_PHASE_LABEL[x.state] || x.state}`).join('、')}</span>`);
+  if (o.length) parts.push(`<span class="chip busy" onclick="setTab('ota')" title="到 OTA 分頁">OTA：${o.map(x => `${escText(x.filename || '(檔案已刪)')} → ${OTA_PHASE_LABEL[x.state] || x.state}`).join('、')}</span>`);
   setBoxHtml($('status-bar'), parts.join(''));
 }
 
-async function refreshAll() {
-  await Promise.all([refreshTerminals(), refreshApiLog(), refreshWsLog(), refreshFaults(), refreshOta()]);
-}
-
 // ── SSE: real-time notifications from server ──────────────────────────────────
-function closeBanner() { document.getElementById('confirm-banner').style.display = 'none'; bannerPaymentId = null; }
+function closeBanner() { $('confirm-banner').style.display = 'none'; bannerPaymentId = null; }
 
 // Delay banner by 1.5s: firmware (LTE) needs time to receive the HTTP
 // response and transition to PRODUCT_API_SUCCESS before we push WS confirm.
@@ -571,56 +695,36 @@ function initSSE() {
   es.onmessage = (e) => {
     sseLastAt = Date.now();
     const ev = JSON.parse(e.data);
-
     if (ev.type === 'product' && mine(ev.imei)) {
       setTimeout(() => showConfirmBanner(ev.imei, ev.payment_id, ev.column, ev.price), BANNER_DELAY_MS);
       refreshTerminals();
       refreshApiLog();
     }
-
     if (ev.type === 'printer_report' && mine(ev.imei)) {
       appendLog('recv', `printer report ${ev.result}`, ev);
       refreshPrinter();
       refreshApiLog();
     }
-
-    if (ev.type === 'ota') {
-      const who = ev.imei || ev.filename || '';
+    if (ev.type === 'ota' && (mine(ev.imei) || !ev.imei)) {
       appendLog('recv', `OTA ${ev.phase}`, ev);
       refreshOta();
     }
   };
-
-  es.onerror = () => {
-    // SSE disconnected, retry automatically (browser handles reconnect)
-  };
+  es.onerror = () => {};   // the browser reconnects by itself
 }
 
 function showConfirmBanner(imei, paymentId, column, price) {
   shownBanners.add(paymentId);
   bannerPaymentId = paymentId;
-  const banner = document.getElementById('confirm-banner');
-  const btn = (label, color, onclick) =>
-    `<button onclick="${onclick}"
-      style="background:${color};color:#1a1a2e;border:none;padding:5px 14px;
-             border-radius:4px;cursor:pointer;font-weight:bold;margin-left:6px">
-      ${label}
-    </button>`;
-
+  const banner = $('confirm-banner');
   banner.innerHTML = `
-    <b>🔔 商品選擇收到！</b> &nbsp;
-    IMEI: <b>${imei}</b> &nbsp;|&nbsp;
-    col: <b>${column}</b> &nbsp;|&nbsp;
-    price: <b>${price}</b> &nbsp;|&nbsp;
-    payment_id: <b>${paymentId}</b>
-    <div style="margin-top:8px">
-      ${btn('✅ 刷卡成功 (confirm)', '#00d4ff', `quickAction('${imei}','${paymentId}','confirm')`)}
-      ${btn('❌ 拒卡 (402)', '#e63946',        `quickAction('${imei}','${paymentId}','reject')`)}
-      ${btn('⚠️ 衝突重試 (409)', '#f4a261',    `quickAction('${imei}','${paymentId}','conflict')`)}
-      <button onclick="closeBanner()"
-        style="background:transparent;color:#aaa;border:none;cursor:pointer;margin-left:12px">✕ 忽略</button>
-    </div>
-  `;
+    <b>🔔 商品選擇收到</b> &nbsp; 終端 <b class="mono">${imei}</b> &nbsp;·&nbsp; 貨道 <b>${column}</b> &nbsp;·&nbsp; <b>${price}</b> 円 &nbsp;·&nbsp; payment_id <span class="mono">${paymentId}</span>
+    <div class="btn-row" style="margin-top:8px">
+      <button class="primary" onclick="quickAction('${imei}','${paymentId}','confirm')">✅ 刷卡成功（confirm）</button>
+      <button class="danger" onclick="quickAction('${imei}','${paymentId}','reject')">❌ 拒卡（402）</button>
+      <button class="warn" onclick="quickAction('${imei}','${paymentId}','conflict')">⚠️ 衝突重試（409）</button>
+      <button onclick="closeBanner()" style="background:transparent;border:none;color:var(--muted)">✕ 忽略</button>
+    </div>`;
   banner.style.display = 'block';
   clearTimeout(banner._timer);
   banner._timer = setTimeout(() => { banner.style.display = 'none'; bannerPaymentId = null; }, 30000);
@@ -635,112 +739,105 @@ async function quickAction(imei, paymentId, action) {
     });
     appendLog('send', `confirm → ${action}`, { imei, payment_id: paymentId });
   }
-
   // Push payment_confirm_request via WS
   const res = await fetchJSON('/ctrl/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ imei, type: 'payment_confirm_request', payment_id: paymentId }),
   });
-
   if (!res.ok) {
     // Push failed: terminal not connected via WS
     const live = await fetchJSON('/ctrl/terminals');
     const banner = $('confirm-banner');
     banner.innerHTML = `
-      <b style="color:#e63946">❌ 推送失敗！</b> &nbsp;
-      IMEI <b>${imei}</b> 不在 WS 連線清單中。<br>
-      <span style="font-size:12px;color:#aaa">
-        目前連線的 IMEI: <b>${live.length ? live.join(', ') : '（無）'}</b>
-      </span><br>
-      <div style="margin-top:6px">
-        ${(LOCK ? [] : live).map(id => `<button onclick="quickAction('${id}','${paymentId}','${action}')"
-          style="background:#00d4ff;color:#1a1a2e;border:none;padding:4px 10px;
-                 border-radius:4px;cursor:pointer;margin-right:6px">
-          改用 ${id} 重送
-        </button>`).join('')}
-        <button onclick="closeBanner()"
-          style="background:transparent;color:#aaa;border:none;cursor:pointer">✕</button>
+      <b style="color:var(--red)">❌ 推送失敗</b> &nbsp; 終端 <b class="mono">${imei}</b> 不在 WS 連線清單中。<br>
+      <span class="muted">目前連線的終端：<b class="mono">${live.length ? live.join(', ') : '（無）'}</b></span>
+      <div class="btn-row" style="margin-top:6px">
+        ${(LOCK ? [] : live).map(id => `<button class="primary" onclick="quickAction('${id}','${paymentId}','${action}')">改用 ${id} 重送</button>`).join('')}
+        <button onclick="closeBanner()" style="background:transparent;border:none;color:var(--muted)">✕</button>
       </div>`;
     banner.style.display = 'block';
     appendLog('send', '❌ push FAILED', { imei, live });
     return;
   }
-
   $('confirm-banner').style.display = 'none';
   bannerPaymentId = null;
   appendLog('send', 'payment_confirm_request', { imei, payment_id: paymentId });
 }
 
-// ── Fault Injection ───────────────────────────────────────────────────────────
+// ── Fault injection ───────────────────────────────────────────────────────────
 const FAULT_ROUTES = [
-  { key: 'notify',  label: '上傳交易 notify',  desc: '每筆交易後上傳 POS 資料（失敗時裝置存入 Flash Queue）', modes: ['500', 'timeout', 'bad_json', 'close', 'big', 'split'] },
-  { key: 'batch',   label: '每日對帳 batch',   desc: '每日批量對帳上傳（collation batch）',                   modes: ['500', 'timeout', 'bad_json', 'close'] },
-  { key: 'confirm', label: '扣款確認 confirm', desc: 'NFC / IC 卡扣款確認（失敗時裝置走取消流程）',           modes: ['500', 'timeout', 'big', 'split'] },
-  { key: 'product', label: '商品查價 product', desc: '商品選擇時查詢價格（失敗時裝置回 standby）',            modes: ['500', 'timeout', 'big', 'split'] },
-  { key: 'token',   label: '取得 token',   desc: '開機時取得授權 token（失敗時無法進入正常模式）',         modes: ['500', 'timeout'] },
+  { key: 'notify',  label: '上傳交易 notify',    desc: '每筆交易後上傳 POS 資料（失敗時裝置存入 Flash Queue）', modes: ['500', 'timeout', 'bad_json', 'close', 'big', 'split'] },
+  { key: 'batch',   label: '每日對帳 batch',     desc: '每日批量對帳上傳（collation batch）',                   modes: ['500', 'timeout', 'bad_json', 'close'] },
+  { key: 'confirm', label: '扣款確認 confirm',   desc: 'NFC / IC 卡扣款確認（失敗時裝置走取消流程）',           modes: ['500', 'timeout', 'big', 'split'] },
+  { key: 'product', label: '商品查價 product',   desc: '商品選擇時查詢價格（失敗時裝置回 standby）',            modes: ['500', 'timeout', 'big', 'split'] },
+  { key: 'token',   label: '取得 token',         desc: '開機時取得授權 token（失敗時無法進入正常模式）',         modes: ['500', 'timeout'] },
   { key: 'printer', label: '印表機報表 printer', desc: '印表機報表上傳（失敗時裝置不重送）',                       modes: ['500', 'timeout', 'bad_json', 'close'] },
 ];
-
 // big / split: request succeeds; response is over 1024 B / header and body sent 0.8 s apart
 const MODE_LABEL = { normal: '● 正常', '500': '500', timeout: 'Timeout', bad_json: 'Bad JSON', close: '斷線', big: '大回應', split: '分批送' };
-const MODE_CLASS  = { normal: 'fi-active-ok', '500': 'fi-active-err', timeout: 'fi-active-warn', bad_json: 'fi-active-warn', close: 'fi-active-err', big: 'fi-active-warn', split: 'fi-active-warn' };
+const MODE_CLASS = { normal: 'fi-active-ok', '500': 'fi-active-err', timeout: 'fi-active-warn', bad_json: 'fi-active-warn', close: 'fi-active-err', big: 'fi-active-warn', split: 'fi-active-warn' };
 
 function buildFaultTable() {
   const table = $('fault-table');
   table.innerHTML = '';
   for (const r of FAULT_ROUTES) {
     const lbl = document.createElement('div');
-    lbl.innerHTML =
-      `<div class="fi-label">${r.label}</div>` +
-      `<div style="font-size:11px;color:#556;margin-top:2px;white-space:nowrap">${r.desc}</div>`;
-    table.appendChild(lbl);
-
+    lbl.id = `fault-lbl-${r.key}`;
+    lbl.innerHTML = `<div class="fi-label">${r.label}</div><div class="muted" style="font-size:11px;margin-top:2px">${r.desc}</div>`;
     const row = document.createElement('div');
+    row.id = `fault-row-${r.key}`;
     row.className = 'btn-row';
+    row.style.alignItems = 'center';
     for (const mode of ['normal', ...r.modes]) {
       const btn = document.createElement('button');
       btn.className = 'fi-btn';
       btn.dataset.route = r.key;
-      btn.dataset.mode  = mode;
-      btn.textContent   = MODE_LABEL[mode] || mode;
+      btn.dataset.mode = mode;
+      btn.textContent = MODE_LABEL[mode] || mode;
       btn.onclick = () => setFault(r.key, mode === 'normal' ? null : mode);
       row.appendChild(btn);
     }
     const target = document.createElement('span');
     target.id = `fault-target-${r.key}`;
-    target.style.cssText = 'font-size:11px;color:#f4a261;margin-left:8px;font-family:monospace';
+    target.style.cssText = 'font-size:11px;color:var(--orange);margin-left:6px';
     row.appendChild(target);
-    table.appendChild(row);
+    table.append(lbl, row);
   }
 }
 
 async function refreshFaults() {
   const detail = await fetchJSON('/ctrl/fault/detail');
   state.faults = detail;
-  const active = Object.entries(detail).filter(([, f]) => f && f.mode);
-  const sum = $('sum-fault');
-  sum.className = 'sec-sum' + (active.length ? ' alert' : '');
-  sum.textContent = active.length
-    ? `⚠ ${active.length} 個啟用中：` + active.map(([r, f]) => `${r} → ${MODE_LABEL[f.mode] || f.mode}（${f.imei ? (LOCK && f.imei !== LOCK ? '別台' : f.imei) : '全部裝置'}）`).join('、')
-    : '全部正常';
-  renderStatus();
-  for (const [route, f] of Object.entries(detail)) {
+  const table = $('fault-table');
+  for (const r of FAULT_ROUTES) {
+    const f = detail[r.key];
     const active = (f && f.mode) || 'normal';
-    document.querySelectorAll(`.fi-btn[data-route="${route}"]`).forEach(btn => {
+    document.querySelectorAll(`.fi-btn[data-route="${r.key}"]`).forEach(btn => {
       btn.classList.remove('fi-active-ok', 'fi-active-err', 'fi-active-warn');
       if (btn.dataset.mode === active) btn.classList.add(MODE_CLASS[active] || 'fi-active-warn');
     });
-    const t = $(`fault-target-${route}`);
+    const t = $(`fault-target-${r.key}`);
     if (t) t.textContent = f ? (f.imei ? `→ ${f.imei}` : '→ 全部裝置') : '';
     // One-terminal mode: a route set for another terminal or for all of them belongs
     // to someone else; it is shown but cannot be changed or cleared from here
     if (LOCK) {
       const others = !!(f && f.imei !== LOCK);
-      document.querySelectorAll(`.fi-btn[data-route="${route}"]`).forEach(btn => { btn.disabled = others; btn.style.opacity = others ? 0.4 : 1; });
+      document.querySelectorAll(`.fi-btn[data-route="${r.key}"]`).forEach(btn => { btn.disabled = others; });
       if (t && others) t.textContent = f.imei ? `別台在用（→ ${f.imei}），這一台不受影響` : '別人設成「全部裝置」，這一台也會套用';
     }
   }
+  // Active routes first, highlighted
+  const on = FAULT_ROUTES.filter(r => detail[r.key] && detail[r.key].mode);
+  for (const r of [...on, ...FAULT_ROUTES.filter(x => !on.includes(x))]) {
+    const lbl = $(`fault-lbl-${r.key}`), row = $(`fault-row-${r.key}`);
+    const hot = on.includes(r);
+    lbl.classList.toggle('fi-on', hot); row.classList.toggle('fi-on', hot);
+    table.append(lbl, row);
+  }
+  const mineOn = faultsFor($('imei-select').value);
+  setBadge('badge-fault', mineOn.length ? `⚠ ${mineOn.length}` : '', 'alert');
+  renderStatus();
 }
 
 async function setFault(route, mode) {
@@ -780,9 +877,9 @@ async function uploadOta() {
     if (res.ok) {
       const f = res.file;
       $('ota-upload-msg').innerHTML =
-        `✅ 已上傳 <b>${f.filename}</b> — ${f.size}B, kind=<b>${f.kind}</b>` +
-        (f.is_valid_ameba ? `, OTA1 valid, ImgLen=${f.img_len}, checksum=${f.checksum}` : ' (無 OTA1 magic，視為 LTE delta)') +
-        `, ver=${f.target_version || '?'}`;
+        `✅ 已上傳 <b>${escText(f.filename)}</b> — ${f.size} B，kind=<b>${f.kind}</b>` +
+        (f.is_valid_ameba ? `，OTA1 valid，ImgLen=${f.img_len}，checksum=${f.checksum}` : '（無 OTA1 magic，視為 LTE delta）') +
+        `，版號 ${f.target_version || '?'}`;
       input.value = '';
     } else {
       $('ota-upload-msg').textContent = `❌ ${res.error || '上傳失敗'}`;
@@ -844,108 +941,148 @@ async function deleteOtaFile(fileId) {
 }
 
 function otaProgressBar(state) {
-  if (state === 'already_current') return `<span style="color:#f4a261">${OTA_PHASE_LABEL.already_current}</span>`;
+  if (state === 'already_current') return `<span style="color:var(--orange)">${OTA_PHASE_LABEL.already_current}</span>`;
   const idx = OTA_PHASES.indexOf(state);
   return OTA_PHASES.map((p, i) => {
     const done = idx >= 0 && i <= idx;
-    const color = p === 'verified' && done ? '#00ff88' : (done ? '#00d4ff' : '#445');
-    return `<span style="color:${color}">${OTA_PHASE_LABEL[p]}</span>`;
-  }).join('<span style="color:#334"> → </span>');
+    return `<span class="${p === 'verified' && done ? 'step-ok' : (done ? 'step-done' : 'step-todo')}">${OTA_PHASE_LABEL[p]}</span>`;
+  }).join('<span class="step-todo"> → </span>');
 }
 
 async function refreshOta() {
   const data = await fetchJSON('/ctrl/ota/status');
   state.ota = data;
 
-  // Files
-  const fbox = $('ota-files-list');
   // One-terminal mode: only the files uploaded from this terminal's page
   const files = LOCK ? data.files.filter(f => f.owner_imei === LOCK) : data.files;
-  fbox.innerHTML = files.length === 0
-    ? `<div style="color:#555">（${LOCK ? '這一頁還沒有上傳檔案；這裡只列從這一頁上傳的檔案' : '尚無上傳檔案'}）</div>`
+  setBoxHtml($('ota-files-list'), files.length === 0
+    ? `<div class="muted">（${LOCK ? '這一頁還沒有上傳檔案；這裡只列從這一頁上傳的檔案' : '尚無上傳檔案'}）</div>`
     : files.map(f => `
-        <div class="terminal-row" style="flex-wrap:wrap">
-          <span class="tag ${f.kind === 'ameba' ? 'api' : 'send'}">${f.kind}</span>
-          <b>${f.filename}</b>
-          <span style="color:#888">${(f.size/1024).toFixed(1)}KB · v${f.target_version || '?'}${f.is_valid_ameba ? ' · OTA1✓' : ''} · dl×${f.download_count}${!LOCK && f.owner_imei ? ` · 由 ${f.owner_imei} 的頁面上傳` : ''}</span>
-          <span class="btn-row" style="margin:0 0 0 auto">
-            <button onclick="armOta(${f.id},'${f.kind}')" style="font-size:11px;padding:3px 8px">arm→選定</button>
-            ${LOCK ? '' : `<button onclick="armOtaBroadcast(${f.id},'${f.kind}')" style="font-size:11px;padding:3px 8px">arm→全部</button>`}
-            <button onclick="deleteOtaFile(${f.id})" class="danger" style="font-size:11px;padding:3px 8px">刪</button>
+        <div class="ota-row">
+          <span class="tag kind">${f.kind}</span>
+          <b class="mono">${escText(f.filename)}</b>
+          <span class="muted">${(f.size / 1024).toFixed(1)} KB · v${f.target_version || '?'}${f.is_valid_ameba ? ' · OTA1✓' : ''} · 下載 ${f.download_count} 次${!LOCK && f.owner_imei ? ` · 由 ${f.owner_imei} 的頁面上傳` : ''}</span>
+          <span class="actions">
+            <button class="primary" onclick="armOta(${f.id},'${f.kind}')">arm→選定</button>
+            ${LOCK ? '' : `<button onclick="armOtaBroadcast(${f.id},'${f.kind}')">arm→全部</button>`}
+            <button class="danger" onclick="deleteOtaFile(${f.id})">刪</button>
           </span>
-        </div>`).join('');
+        </div>`).join(''));
 
-  // Armed targets + progress
-  const tbox = $('ota-targets-list');
-  // One-terminal mode: this terminal, plus an arm for all terminals ('*') that also reaches it
+  // Armed targets + progress. One-terminal mode: this terminal, plus an arm for all terminals ('*') that also reaches it
+  const sel = $('imei-select').value;
   const targets = data.targets.filter(t => mine(t.imei) || t.imei === '*');
-  const busy = targets.filter(t => t.state !== 'verified' && t.state !== 'already_current');
-  const sum = $('sum-ota');
-  sum.className = 'sec-sum' + (busy.length ? ' busy' : '');
-  sum.textContent = `${files.length} 個檔案；` + (busy.length
-    ? busy.map(t => `${t.imei === '*' ? '全部終端' : t.imei}：${t.filename || '(檔案已刪)'} → ${OTA_PHASE_LABEL[t.state] || t.state}`).join('、')
-    : '沒有進行中的 arm');
-  renderStatus();
-  tbox.innerHTML = targets.length === 0
-    ? '<div style="color:#555">（尚無 armed 目標）</div>'
+  setBoxHtml($('ota-targets-list'), targets.length === 0
+    ? '<div class="muted">（沒有 arm 的檔案）</div>'
     : targets.map(t => `
-        <div class="terminal-row" style="flex-wrap:wrap">
-          <b>${t.imei}</b>
-          <span class="tag ${t.transport === 'ameba' ? 'api' : 'send'}">${t.transport}</span>
-          <span style="color:#888">${t.filename || '(檔案已刪)'} → v${t.target_version}</span>
-          <span style="margin-left:8px">${otaProgressBar(t.state)}</span>
-          ${mine(t.imei) ? `<span class="btn-row" style="margin:0 0 0 auto">
-            <button onclick="triggerOta('${t.imei}')" class="warn" style="font-size:11px;padding:3px 8px">立刻觸發</button>
-            <button onclick="disarmOta('${t.imei}')" style="font-size:11px;padding:3px 8px">disarm</button>
-          </span>` : '<span style="color:#888;margin-left:8px">（別人對全部終端 arm 的）</span>'}
-        </div>`).join('');
+        <div class="ota-row">
+          <b class="mono">${t.imei === '*' ? '全部終端' : t.imei}</b>
+          <span class="tag kind">${t.transport}</span>
+          <span class="muted">${escText(t.filename || '(檔案已刪)')} → v${t.target_version}</span>
+          <span style="margin-left:6px">${otaProgressBar(t.state)}</span>
+          ${mine(t.imei) ? `<span class="actions">
+            <button class="warn" onclick="triggerOta('${t.imei}')">立刻觸發</button>
+            <button onclick="disarmOta('${t.imei}')">disarm</button>
+          </span>` : '<span class="muted" style="margin-left:6px">（別人對全部終端 arm 的）</span>'}
+        </div>`).join(''));
+
+  const busy = otaFor(LOCK || sel);
+  setBadge('badge-ota', busy.length ? (OTA_PHASE_LABEL[busy[0].state] || busy[0].state).replace(/，.*/, '') : '', 'busy');
+  renderStatus();
 }
 
-// ── Printer reports ───────────────────────────────────────────────────────────
-function escText(t) {
-  return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// ── Printer reports (list + full text) ────────────────────────────────────────
+let prSel = null;
+const TRIGGER_LABEL = { schedule: '定時', boot: '開機補做' };
+const trig = t => TRIGGER_LABEL[t] || t || '-';
+const prText = new Map();   // id → full text, fetched once
+const seenKey = `printerSeen:${PAGE_KEY}`;
+
+function markPrinterSeen() {
+  if (state.printer.length) localStorage.setItem(seenKey, String(state.printer[0].id));
+  setBadge('badge-printer', '', '');
 }
 
 async function refreshPrinter() {
-  const list = await fetchJSON(LOCK ? `/ctrl/printer/reports?imei=${LOCK}` : '/ctrl/printer/reports');
-  $('sum-printer').textContent = list.length ? `${list.length} 份，最新 ${new Date(list[0].received).toLocaleString()}` : '還沒有收到報表';
-  if (!list.length) { $('printer-list').textContent = '還沒有收到報表'; return; }
-  $('printer-list').innerHTML = '<table style="width:100%;border-collapse:collapse">' +
-    '<tr style="color:#889;text-align:left"><th>#</th><th>收到時間</th><th>terminal_id</th><th>結果</th><th>觸發</th><th>maker</th><th>鍵</th><th>行數</th><th>body</th><th>完整</th><th></th></tr>' +
-    list.map(r => `<tr><td>${r.id}</td><td>${escText(new Date(r.received).toLocaleString())}</td>` +
-      `<td>${escText(r.terminal_id)}</td>` +
-      `<td>${r.result === 'success' ? '成功' : '錯誤 ' + escText(r.error_reason || '')}</td>` +
-      `<td>${escText(r.trigger || '')}</td><td>${escText(r.maker_code || '')}</td><td>${escText(r.key_code || '')}</td>` +
-      `<td>${r.line_count ?? ''}</td><td>${r.body_bytes} B</td><td>${r.result === 'success' ? (r.complete ? '是' : '否') : ''}</td>` +
-      `<td>${r.result === 'success' ? `<button style="font-size:11px;padding:1px 6px" onclick="showPrinter(${r.id})">內容</button>` : ''}</td></tr>`).join('') +
-    '</table>';
+  const imei = LOCK || $('imei-select').value;
+  const list = await fetchJSON(imei ? `/ctrl/printer/reports?imei=${imei}` : '/ctrl/printer/reports');
+  state.printer = list;
+  const seen = parseInt(localStorage.getItem(seenKey) || '0');
+  const fresh = list.filter(r => r.id > seen).length;
+  if (tab === 'printer') markPrinterSeen();
+  else setBadge('badge-printer', fresh ? `新 ${fresh}` : '', 'new');
+
+  if (!list.length) {
+    setBoxHtml($('printer-list'), '<div class="empty">還沒有收到報表</div>');
+    setBoxHtml($('printer-detail'), '<div class="empty">還沒有收到報表</div>');
+    prSel = null;
+    return;
+  }
+  if (!prSel || !list.some(r => r.id === prSel)) prSel = list[0].id;   // newest by default
+  let day = '';
+  const rows = [];
+  for (const r of list) {
+    const d = new Date(r.received), dk = fmtDay(d);
+    if (dk !== day) { day = dk; rows.push(`<div class="row date">${dk}</div>`); }
+    const ok = r.result === 'success';
+    rows.push(`<div class="row prow${r.id === prSel ? ' sel' : ''}" data-id="${r.id}" onclick="selectPrinter(${r.id})">` +
+      `<span class="t">${fmtClock(d)}</span>` +
+      `<span class="what"><b>#${r.id}</b> <span class="sum">${escText(trig(r.trigger))}　廠牌 ${escText(r.maker_code || '-')}${ok ? `　${r.line_count ?? ''} 行` : ''}</span>` +
+      `${!imei ? ` <span class="muted mono" style="font-size:11px">${escText(r.terminal_id)}</span>` : ''}</span>` +
+      `<span class="code${ok ? '' : ' bad'}">${ok ? '成功' : '錯誤'}</span></div>`);
+  }
+  setBoxHtml($('printer-list'), rows.join(''));
+  renderPrinterDetail();
 }
 
-async function showPrinter(id) {
-  const r = await fetchJSON(`/ctrl/printer/reports/${id}`);
-  const box = $('printer-text');
-  box.style.display = 'block';
-  box.textContent = `#${r.id}  ${r.terminal_id}  received_at=${r.received_at || ''}  scheduled_at=${r.scheduled_at || ''}  time_synced=${r.time_synced}\n\n` + r.text.join('\n');
+function selectPrinter(id) {
+  prSel = id;
+  document.querySelectorAll('#printer-list .row.sel').forEach(r => r.classList.remove('sel'));
+  const r = document.querySelector(`#printer-list .row[data-id="${id}"]`);
+  if (r) r.classList.add('sel');
+  boxHtml.set('printer-list', $('printer-list').innerHTML);
+  renderPrinterDetail();
+}
+
+async function renderPrinterDetail() {
+  const r = state.printer.find(x => x.id === prSel);
+  if (!r) return;
+  const ok = r.result === 'success';
+  const head = `<h3><span class="mono">#${r.id}</span><span class="mono muted">${escText(r.terminal_id)}</span>` +
+    `<span class="muted">收到 ${escText(fmtTime(new Date(r.received)))}</span>` +
+    `<span class="${ok ? 'muted' : 'bad'}">${ok ? '成功' : '錯誤 ' + escText(r.error_reason || '')}</span></h3>` +
+    `<div class="muted" style="margin-bottom:8px">觸發 ${escText(trig(r.trigger))} · 廠牌 ${escText(r.maker_code || '-')} · 鍵 ${escText(r.key_code || '-')}` +
+    `${ok ? ` · ${r.line_count ?? ''} 行 · body ${r.body_bytes} B · ${r.complete ? '完整' : '不完整'}` : ''}${r.scheduled_at ? ` · 排定 ${escText(r.scheduled_at)}` : ''}</div>`;
+  if (!ok) { setBoxHtml($('printer-detail'), head + '<div class="muted">這份是錯誤回報，沒有報表內容。</div>'); return; }
+  if (!prText.has(r.id)) {
+    setBoxHtml($('printer-detail'), head + '<div class="muted">讀取中…</div>');
+    const full = await fetchJSON(`/ctrl/printer/reports/${r.id}`);
+    prText.set(r.id, full && full.text ? full.text.join('\n') : '');
+  }
+  if (prSel !== r.id) return;   // another report was picked meanwhile
+  setBoxHtml($('printer-detail'), head +
+    `<div class="part"><div class="part-head"><span class="muted">報表全文</span><button class="mini" onclick="copyText('pr-text', this)">複製全文</button></div>` +
+    `<pre id="pr-text">${escText(prText.get(r.id))}</pre></div>`);
 }
 
 // ── Version ───────────────────────────────────────────────────────────────────
 async function loadVersion() {
   const v = await fetchJSON('/ctrl/version');
-  const t = new Date(v.deploy_time).toLocaleString();
-  $('version-tag').textContent = `v${v.version}  •  ${t}`;
+  $('version-tag').textContent = `v${v.version} · ${new Date(v.deploy_time).toLocaleString()}`;
+}
+
+async function refreshAll() {
+  await Promise.all([refreshTerminals(), refreshApiLog(), refreshWsLog(), refreshFaults(), refreshOta()]);
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 loadVersion();
 buildFaultTable();
-for (const id of ['sec-fault', 'sec-ota', 'sec-printer']) {
-  const d = $(id);
-  d.open = localStorage.getItem('open:' + id) === '1';
-  d.addEventListener('toggle', () => localStorage.setItem('open:' + id, d.open ? '1' : '0'));
-}
+setTab(tab);
 refreshAll();
 refreshPrinter();
 setInterval(refreshAll, 5000);
+setInterval(refreshPrinter, 15000);
 initSSE();
 </script>
 </body>
