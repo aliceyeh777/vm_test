@@ -2,13 +2,42 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<title>Mock Jihan Server — Control Panel</title>
+<title>Mock Jihan Server — 主控台</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: monospace; background: #1a1a2e; color: #e0e0e0; padding: 20px; }
-  h1 { color: #00d4ff; margin-bottom: 20px; }
+  h1 { color: #00d4ff; margin: 0; font-size: 22px; }
+  a { color: #5599cc; }
+  .muted { font-size: 12px; color: #889; }
+  .topbar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .status-bar { background: #0f1b33; border: 1px solid #0f3460; border-radius: 8px; padding: 8px 14px;
+    margin-bottom: 14px; font-size: 13px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; min-height: 38px; }
+  .status-bar .warn-chip { background: #3a0d12; color: #ff8a8a; border: 1px solid #e63946; border-radius: 4px;
+    padding: 2px 8px; cursor: pointer; }
+  .status-bar .note-chip { background: #2a1d05; color: #f4a261; border: 1px solid #f4a261; border-radius: 4px;
+    padding: 2px 8px; cursor: pointer; }
+  .main-grid { display: grid; grid-template-columns: minmax(340px, 400px) 1fr; gap: 16px; align-items: start; }
+  button small { display: block; font-size: 10px; font-weight: normal; opacity: 0.75; margin-top: 1px; }
+  button.mini { font-size: 11px; padding: 2px 8px; font-weight: normal; }
+  .info { cursor: pointer; color: #5599cc; font-size: 13px; margin-left: 4px; user-select: none; }
+  .info:hover { color: #00d4ff; }
+  .tl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .tabs button { background: #0f3460; color: #aac; font-weight: normal; padding: 4px 12px; margin-right: 2px; }
+  .tabs button.on { background: #00d4ff; color: #1a1a2e; font-weight: bold; }
+  .card.section { margin-top: 12px; padding: 0; }
+  .section > summary { cursor: pointer; padding: 12px 16px; list-style: none; display: flex; gap: 12px; align-items: baseline; }
+  .section > summary::-webkit-details-marker { display: none; }
+  .section > summary::before { content: '▸'; color: #5599cc; }
+  .section[open] > summary::before { content: '▾'; }
+  .card.section[open] { padding-bottom: 14px; }
+  .section > :not(summary) { margin-left: 16px; margin-right: 16px; }
+  .sec-title { color: #ccd; font-weight: bold; font-size: 14px; }
+  .sec-sum { font-size: 12px; color: #889; }
+  .sec-sum.alert { color: #ff8a8a; }
+  .sec-sum.busy { color: #f4a261; }
+  .tl-item { border-bottom: 1px solid #1c1c2c; padding: 3px 0; }
+  .tl-item .dir { margin-left: 14px; word-break: break-all; }
   h2 { color: #aaa; font-size: 14px; margin: 16px 0 8px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .card { background: #16213e; border: 1px solid #0f3460; border-radius: 8px; padding: 16px; }
   select, input { background: #0f3460; border: 1px solid #00d4ff; color: #e0e0e0;
     padding: 6px 10px; border-radius: 4px; font-family: monospace; width: 100%; margin-bottom: 8px; }
@@ -36,7 +65,7 @@
   .tag.web  { background: #3a2a4a; color: #d8b4fe; }   /* 這個網頁自己 */
   .api-entry { border-bottom: 1px solid #1c1c2c; padding: 3px 0; }
   .api-entry .dir { margin-left: 14px; word-break: break-all; }
-  .api-entry details summary, .log-box details summary { cursor: pointer; }
+  .log-box details summary { cursor: pointer; }
   .log-box details .cl { display: none; color: #5599cc; }
   .log-box details[open] .pv { display: none; }
   .log-box details[open] .cl { display: inline; }
@@ -63,154 +92,131 @@
 </style>
 </head>
 <body>
-<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:20px">
-  <h1 style="margin:0" id="page-title">🛰 Mock Jihan Server — Control Panel</h1>
-  <span id="version-tag" style="font-size:12px;color:#555;font-family:monospace">loading...</span>
+<div class="topbar">
+  <h1 id="page-title">🛰 Mock Jihan Server — 主控台</h1>
+  <span id="version-tag" class="muted">loading...</span>
+  <span id="lock-note" class="muted" style="display:none">只顯示、只操作這一台；<a href="/">全部終端的主控台</a></span>
 </div>
-<div id="lock-note" style="display:none;font-size:12px;color:#aaa;margin:-12px 0 16px">
-  這一頁只顯示、只操作網址上這一台終端：別台的商品選擇不會跳出來，按鈕、錯誤模擬、OTA 只套用在這一台。
-  網址最後換成別的 terminal_id 就是那一台的頁面；<a href="/" style="color:#5599cc">全部終端的主控台</a>。
-</div>
+
+<!-- Selected terminal at a glance: online, versions, what is switched on -->
+<div id="status-bar" class="status-bar">—</div>
+
 <div id="confirm-banner"></div>
 
-<div class="grid">
-  <!-- Left: Push Commands -->
+<div class="main-grid">
+  <!-- Left: actions -->
   <div class="card">
-    <h2>選擇裝置</h2>
-    <select id="imei-select" onchange="refreshApiLog();refreshWsLog()"><option value="">— select terminal —</option></select>
+    <div id="select-row">
+      <h2 style="margin-top:0">選擇終端</h2>
+      <select id="imei-select" onchange="onSelectTerminal()"><option value="">— 選擇終端（不選＝紀錄顯示全部）—</option></select>
+    </div>
 
-    <!-- 系統控制 -->
-    <div class="group-label">系統控制</div>
+    <div class="group-label">交易 <span class="info" onclick="toggleHint('hint-pay')">ⓘ</span></div>
+    <div class="hint" id="hint-pay" hidden>
+      <b>允許付款</b>：板子送出商品選擇後，按這個通知板子這筆交易可以付款（和上方橫幅的按鈕一樣）。<br>
+      <b>下一筆拒絕／下一筆衝突</b>：不會馬上送東西給板子，而是設定這一台「下一筆」扣款確認的回應：402 板子會取消交易，409 板子會重試。只套用一次。
+    </div>
     <div class="btn-row">
-      <button onclick="push('status_request')" title="叫板子馬上上報一次狀態">status_request</button>
-      <button onclick="push('reboot_request')" class="danger" title="叫板子重開機">reboot</button>
-      <button onclick="push('clear_request')" class="warn" title="清掉板子的對帳資料和 POS Queue，然後重開機">clear_request</button>
+      <button onclick="pushPaymentConfirm()" title="payment_confirm_request：通知板子這筆交易可以付款">允許付款<small>payment_confirm</small></button>
+      <button onclick="setConfirmReject('reject')" class="danger" title="下一筆扣款確認回 402">下一筆拒絕<small>confirm 回 402</small></button>
+      <button onclick="setConfirmReject('conflict')" class="warn" title="下一筆扣款確認回 409">下一筆衝突<small>confirm 回 409</small></button>
     </div>
-    <div class="hint">
-      <b>status_request</b>：叫板子馬上打一次 status API 上報狀態；上報成功後板子的開機次數等計數會歸零。<br>
-      <b>reboot</b>：叫板子重開機；現金交易進行中會等交易結束才重開。<br>
-      <b>clear_request</b>：清掉板子的對帳資料、POS Queue、開機次數，然後重開機（移到別台販賣機時用）。
-    </div>
+    <div id="pending-confirm-info" class="muted" style="margin-top:4px"></div>
 
-    <!-- Log -->
-    <div class="group-label">Log</div>
+    <div class="group-label">系統 <span class="info" onclick="toggleHint('hint-sys')">ⓘ</span></div>
+    <div class="hint" id="hint-sys" hidden>
+      <b>上報狀態</b>：叫板子馬上打一次 status API；上報成功後板子的開機次數等計數會歸零。<br>
+      <b>查韌體更新</b>：叫板子馬上問 mock 有沒有新韌體。要先在下方「OTA 韌體更新」arm 檔案，沒 arm 按了不會更新；現金交易中會等交易結束。<br>
+      <b>蜂鳴器</b>：1 短、2 長、3 兩聲、4 三聲，只有板子待機時會響。<br>
+      <b>開始／停止收 log</b>：板子把除錯 log 經 WS 送上來（紀錄裡會出現 log），時間到會自己停。
+    </div>
     <div class="btn-row">
-      <button onclick="push('log_start_request')" title="叫板子開始把除錯 log 經 WS 送上來">log_start</button>
-      <button onclick="push('log_stop_request')" title="叫板子停止送 log">log_stop</button>
-    </div>
-    <div class="hint">
-      <b>log_start</b>：叫板子開始收集除錯 log，經 WS 送上來（下方 WS 訊息會出現 <b>log</b>），時間到會自己停。<br>
-      <b>log_stop</b>：叫板子停止送 log。
+      <button onclick="push('status_request')" title="status_request">上報狀態<small>status_request</small></button>
+      <button onclick="push('firmware_update')" title="firmware_update">查韌體更新<small>firmware_update</small></button>
+      <button onclick="pushBuzzer()" title="buzzer_request">蜂鳴器<small>buzzer_request</small></button>
+      <button onclick="push('log_start_request')" title="log_start_request">開始收 log<small>log_start</small></button>
+      <button onclick="push('log_stop_request')" title="log_stop_request">停止收 log<small>log_stop</small></button>
     </div>
 
-    <!-- 韌體 / 硬體測試 -->
-    <div class="group-label">韌體 / 硬體</div>
+    <div class="group-label">危險操作 <span class="info" onclick="toggleHint('hint-danger')">ⓘ</span></div>
+    <div class="hint" id="hint-danger" hidden>
+      <b>重開機</b>：叫板子重開機；現金交易中會等交易結束。<br>
+      <b>清資料並重開</b>：清掉板子的對帳資料、POS Queue、開機次數，然後重開機（移到別台販賣機時用）。<br>
+      兩個都會先跳確認視窗。
+    </div>
     <div class="btn-row">
-      <button onclick="push('firmware_update')" class="warn" title="叫板子馬上問有沒有新韌體">firmware_update</button>
-      <button onclick="pushBuzzer()" title="叫板子響蜂鳴器">buzzer</button>
-    </div>
-    <div class="hint">
-      <b>firmware_update</b>：叫板子馬上問 mock 有沒有新韌體（不用等重開機）。要先在下方「OTA 韌體更新」arm 檔案，沒 arm 按了板子也不會更新；現金交易進行中會等交易結束。和 OTA 區的「立刻觸發」一樣。<br>
-      <b>buzzer</b>：叫板子響蜂鳴器（1 短、2 長、3 兩聲、4 三聲），只有板子待機時會響。
+      <button onclick="dangerPush('reboot_request', '重開機')" class="danger" title="reboot_request">重開機<small>reboot_request</small></button>
+      <button onclick="dangerPush('clear_request', '清掉對帳資料和 POS Queue，然後重開機')" class="danger" title="clear_request">清資料並重開<small>clear_request</small></button>
     </div>
 
-    <!-- 交易 -->
-    <div class="group-label">交易</div>
-    <div class="btn-row">
-      <button onclick="pushPaymentConfirm()" title="通知板子：這筆交易可以付款了">payment_confirm</button>
-      <button onclick="setConfirmReject('reject')" class="danger" title="這一台下一筆扣款確認回 402（拒絕）">confirm_reject (402)</button>
-      <button onclick="setConfirmReject('conflict')" class="warn" title="這一台下一筆扣款確認回 409（衝突）">confirm_conflict (409)</button>
+    <div id="terminals-block">
+      <div class="group-label">終端清單 <button class="mini" onclick="refreshTerminals()">↻</button></div>
+      <div id="terminals-list">Loading...</div>
     </div>
-    <div class="hint">
-      <b>payment_confirm</b>：板子送出商品選擇後，按這個通知板子這筆交易可以付款（和上方橫幅的按鈕一樣）。<br>
-      <b>confirm_reject (402)</b>／<b>confirm_conflict (409)</b>：不會馬上送東西給板子，而是設定這一台「下一筆」扣款確認的回應：402 板子會取消交易，409 板子會重試。只套用一次。
-    </div>
-    <div id="pending-confirm-info" style="margin-top:6px;font-size:12px;color:#aaa;min-height:18px"></div>
-
-    <!-- Connected Terminals -->
-    <div class="group-label" style="margin-top:12px">Connected Terminals
-      <button onclick="refreshTerminals()" style="font-size:11px;padding:2px 8px;margin-left:6px">↻</button>
-    </div>
-    <div id="terminals-list">Loading...</div>
   </div>
 
-  <!-- Right: HTTPS API Log -->
+  <!-- Right: one timeline of everything -->
   <div class="card">
-    <h2>HTTPS API（最近 50 筆）
-      <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">板子主動打給 mock 的 API，最新的在最上面；每筆兩行：板子送來的、mock 回的</span>
-    </h2>
-    <div class="log-box" id="api-log-box" style="height:420px"></div>
+    <div class="tl-head">
+      <h2 style="margin:0">紀錄</h2>
+      <span class="tabs" id="tl-tabs">
+        <button data-f="all" class="on" onclick="setTlFilter('all')">全部</button>
+        <button data-f="api" onclick="setTlFilter('api')">HTTPS</button>
+        <button data-f="ws" onclick="setTlFilter('ws')">WS</button>
+        <button data-f="web" onclick="setTlFilter('web')">網頁操作</button>
+      </span>
+      <span class="info" onclick="toggleHint('hint-tl')">ⓘ</span>
+      <button class="mini" onclick="clearLog()" title="清掉網頁操作紀錄">清網頁操作</button>
+    </div>
+    <div class="hint" id="hint-tl" hidden>
+      最新的在最上面，時間是你電腦的時間。<span class="tag dev">📟 板子 → mock</span> 是板子送來的，<span class="tag srv">🖥 mock → 板子</span> 是 mock 送出去的，<span class="tag web">🌐 你按了</span> 是這個網頁的操作（只存在這個分頁）。
+      HTTPS 每筆兩行：板子送的 request、mock 回的 response。超過 300 字的內容點開看全部。
+    </div>
+    <div class="log-box" id="timeline-box" style="height:calc(100vh - 230px);min-height:420px"></div>
   </div>
 </div>
 
-<!-- Fault Injection (full width) -->
-<div class="card" style="margin-top:16px">
-  <h2>API Fault Injection
-    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">設定後立即生效，裝置下次請求時套用</span>
-  </h2>
-  <div id="fault-target-row" style="font-size:12px;color:#aaa;margin-top:6px">
+<!-- Less used: folded, the summary shows what is switched on -->
+<details class="card section" id="sec-fault">
+  <summary><span class="sec-title">錯誤模擬</span> <span class="sec-sum" id="sum-fault"></span></summary>
+  <div class="hint">
+    設定某個 API 下次被板子呼叫時怎麼回，用來測試板子的錯誤處理。
+    <b>● 正常</b> 照常回應／<b>500</b> 回 HTTP 500／<b>Timeout</b> 不回應，板子等到逾時／<b>Bad JSON</b> 回 200 但內容不是 JSON／<b>斷線</b> 回 500 並斷開連線／<b>大回應</b> 正常成功，但回應超過 1024 bytes／<b>分批送</b> 正常成功，但 header 和內容隔 0.8 秒送。
+    設定會一直有效，測完記得按回「● 正常」。
+  </div>
+  <div id="fault-target-row" class="muted" style="margin-top:6px">
     套用對象：
     <label><input type="radio" name="fault-target" value="all" checked> 全部裝置</label>
     <label style="margin-left:10px"><input type="radio" name="fault-target" value="selected"> 上方選擇的裝置</label>
     <span style="color:#556;margin-left:10px">（「全部裝置」不會套用到自動測試中的裝置）</span>
   </div>
+  <div id="fault-table" style="display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:10px;align-items:start;margin-top:10px"></div>
+</details>
+
+<details class="card section" id="sec-ota">
+  <summary><span class="sec-title">OTA 韌體更新</span> <span class="sec-sum" id="sum-ota"></span></summary>
   <div class="hint">
-    設定某個 API 下次被板子呼叫時怎麼回，用來測試板子的錯誤處理：
-    <b>● 正常</b> 照常回應／<b>500</b> 回 HTTP 500／<b>Timeout</b> 不回應，板子等到逾時／<b>Bad JSON</b> 回 200 但內容不是 JSON／<b>斷線</b> 回 500 並斷開連線／<b>大回應</b> 正常成功，但回應超過 1024 bytes／<b>分批送</b> 正常成功，但 header 和內容隔 0.8 秒送。
-    設定會一直有效，測完記得按回「● 正常」。
+    ① 選檔按 <b>上傳</b>（Ameba 主韌體 &lt;機種&gt;_v&lt;版本&gt;.bin 或 LTE 模組更新包）→ ② 按檔案那列的 <b>arm→選定</b>（板子下次問有沒有新韌體時，mock 就回「要更新」）→ ③ 按 <b>立刻觸發</b> 叫板子馬上問（或等它重開機時自己問）→ ④ 看進度走到 <b>已驗證 ✅</b>。
+    <b>disarm</b> 取消 arm；<b>刪</b> 刪掉上傳的檔案。版號從檔名的 <b>_v&lt;版本&gt;</b> 讀出來。
   </div>
-  <div id="fault-table" style="display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:12px;align-items:start;margin-top:10px"></div>
-</div>
-
-<!-- OTA (full width) -->
-<div class="card" style="margin-top:16px">
-  <h2>OTA 韌體更新
-    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">上傳 Ameba 主韌體（&lt;機種&gt;_v&lt;版本&gt;.bin）或 LTE 模組更新包 → arm 給裝置 → 觀察下載與驗證</span>
-  </h2>
-
   <div style="display:flex;gap:8px;align-items:center;margin:10px 0">
     <input type="file" id="ota-file" style="width:auto;flex:1;margin:0">
     <button onclick="uploadOta()">上傳</button>
   </div>
-  <div id="ota-upload-msg" style="font-size:12px;color:#aaa;min-height:16px;margin-bottom:8px"></div>
-  <div class="hint" style="margin-bottom:8px">
-    步驟：① 選檔按 <b>上傳</b> → ② 按檔案那列的 <b>arm→選定</b>（板子下次問有沒有新韌體時，mock 就回「要更新」，並給這個檔案）→ ③ 按 <b>立刻觸發</b> 叫板子馬上問（或等板子重開機時自己問）→ ④ 看「Arm 狀態」走到 <b>已驗證 ✅</b>。<br>
-    <b>disarm</b>：取消 arm，板子再問時回「不用更新」。<b>刪</b>：刪掉上傳的檔案。版號是從檔名的 <b>_v&lt;版本&gt;</b> 讀出來的。
-  </div>
-
+  <div id="ota-upload-msg" class="muted" style="min-height:16px;margin-bottom:8px"></div>
   <div class="group-label">已上傳檔案</div>
   <div id="ota-files-list" style="font-size:12px">Loading...</div>
-
   <div class="group-label" style="margin-top:14px">Arm 狀態 / 驗證進度</div>
   <div id="ota-targets-list" style="font-size:12px">—</div>
-</div>
+</details>
 
-<!-- Printer reports (full width) -->
-<div class="card" style="margin-top:16px">
-  <h2>印表機報表
-    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">POST /api/v1/terminal/printer/report（Edimax 假設的格式，等雲端規格）；只保留最近 30 份，重開伺服器就清掉</span>
-    <button onclick="refreshPrinter()" style="font-size:11px;padding:2px 8px;margin-left:6px">↻</button>
-  </h2>
+<details class="card section" id="sec-printer">
+  <summary><span class="sec-title">印表機報表</span> <span class="sec-sum" id="sum-printer"></span></summary>
+  <div class="hint">POST /api/v1/terminal/printer/report（Edimax 假設的格式，等雲端規格）；只保留最近 30 份，重開伺服器就清掉。
+    <button class="mini" onclick="refreshPrinter()">↻</button></div>
   <div id="printer-list" style="font-size:12px;margin-top:8px">—</div>
   <pre id="printer-text" style="font-size:12px;max-height:360px;overflow:auto;background:#0d1117;padding:8px;display:none"></pre>
-</div>
-
-<!-- Live Log (full width, taller) -->
-<div class="card" style="margin-top:16px">
-  <h2>WS 訊息（最近 100 筆）
-    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">mock 和板子之間的 WebSocket 訊息，最新的在最上面；你按上面的按鈕，這裡會出現「mock → 板子」</span>
-    <button onclick="refreshAll()" style="font-size:11px;padding:2px 8px;margin-left:4px">↻ Refresh</button>
-  </h2>
-  <div class="log-box" id="log-box" style="height:400px"></div>
-</div>
-
-<div class="card" style="margin-top:16px">
-  <h2>這個網頁的操作紀錄
-    <span style="font-size:11px;color:#555;font-weight:normal;margin-left:8px">你按了什麼、網頁收到什麼通知；只存在這個分頁，重新整理就清掉</span>
-    <button onclick="clearLog()" style="font-size:11px;padding:2px 8px;margin-left:6px">Clear</button>
-  </h2>
-  <div class="log-box" id="web-log-box" style="height:160px"></div>
-</div>
+</details>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -223,8 +229,11 @@ let bannerPaymentId = null;   // product on the banner, until answered or closed
 if (LOCK) {
   document.title = `Mock Jihan — ${LOCK}`;
   $('page-title').textContent = `🛰 終端 ${LOCK}`;
-  $('lock-note').style.display = 'block';
+  $('lock-note').style.display = 'inline';
   $('fault-target-row').style.display = 'none';
+  // The status bar shows this terminal; the selector and the terminal list add nothing
+  $('select-row').style.display = 'none';
+  $('terminals-block').style.display = 'none';
   // Lock the selector before the first refresh, which reads it to filter the logs
   $('imei-select').innerHTML = `<option value="${LOCK}">${LOCK}</option>`;
   $('imei-select').value = LOCK;
@@ -245,9 +254,10 @@ async function refreshTerminals() {
     fetchJSON('/ctrl/test-sessions').catch(() => []),
   ]);
   const underTest = Object.fromEntries(testing.map(t => [t.terminal_id, t]));
+  state.live = live; state.all = all; state.underTest = underTest;
   const sel = $('imei-select');
   const prev = sel.value;
-  sel.innerHTML = '<option value="">— select terminal —</option>';
+  sel.innerHTML = '<option value="">— 選擇終端（不選＝紀錄顯示全部）—</option>';
   // 所有曾出現過的裝置都列入選單（WS 未連線的標記 offline）
   all.forEach(t => {
     const opt = document.createElement('option');
@@ -288,9 +298,10 @@ async function refreshTerminals() {
     ? `⏳ 待確認: payment_id=${pending.payment_id}  col=${pending.column}  price=${pending.price}`
     : '';
 
+  renderStatus();
   const list = $('terminals-list');
   const shown = all.filter(t => mine(t.imei));
-  if (shown.length === 0) { list.textContent = LOCK ? `${LOCK} 還沒有連過這台伺服器` : 'No terminals registered yet.'; return; }
+  if (shown.length === 0) { list.textContent = LOCK ? `${LOCK} 還沒有連過這台伺服器` : '還沒有終端連過這台伺服器'; return; }
   list.innerHTML = shown.map(t => `
     <div class="terminal-row">
       <div class="dot ${live.includes(t.imei) ? '' : 'off'}"></div>
@@ -303,7 +314,7 @@ async function refreshTerminals() {
 // ── WS Push ───────────────────────────────────────────────────────────────────
 function getSelectedImei() {
   const v = $('imei-select').value;
-  if (!v) { alert('Please select a terminal first.'); return null; }
+  if (!v) { alert('請先在左上方選擇終端'); return null; }
   return v;
 }
 
@@ -319,8 +330,21 @@ async function push(type, extra = {}) {
   console.log('push result:', res);
 }
 
+async function dangerPush(type, label) {
+  const imei = getSelectedImei();
+  if (!imei) return;
+  if (!confirm(`確定要叫 ${imei} ${label}？`)) return;
+  push(type);
+}
+
+function toggleHint(id) { const h = $(id); h.hidden = !h.hidden; }
+
+function onSelectTerminal() {
+  refreshApiLog(); refreshWsLog(); refreshFaults(); refreshOta(); renderStatus();
+}
+
 function pushBuzzer() {
-  const id = prompt('Buzzer pattern ID (1=short, 2=long, 3=double, 4=triple):', '1');
+  const id = prompt('蜂鳴器模式（1 短、2 長、3 兩聲、4 三聲）：', '1');
   if (!id) return;
   push('buzzer_request', { buzzer: parseInt(id) });
 }
@@ -381,17 +405,57 @@ function jsonCell(text) {
   return `<details style="display:inline"><summary style="color:#ccc"><span class="pv">${t.slice(0, 300)}…<span style="color:#5599cc">（共 ${t.length} 字，點開看全部）</span></span><span class="cl">收起</span></summary><span style="color:#ccc">${t}</span></details>`;
 }
 
+// State shared by the status bar, the section summaries and the timeline
+const state = { live: [], all: [], underTest: {}, faults: {}, ota: { files: [], targets: [] }, printer: [], api: [], ws: [], web: [] };
+let tlFilter = 'all';
+
 // Operations of this page (buttons pressed, notices it got): kept only in this tab
 function appendLog(direction, type, payload) {
-  const box = $('web-log-box');
-  const line = document.createElement('div');
-  const what = direction === 'send' ? '你按了' : '網頁收到';
-  line.innerHTML = `<span style="color:#555">${fmtTime(new Date())}</span> <span class="tag web">🌐 ${what}</span> <b>${escText(type)}</b> <span style="color:#888">${escText(JSON.stringify(payload))}</span>`;
-  box.appendChild(line);
-  box.scrollTop = box.scrollHeight;
+  state.web.push({ t: Date.now(), direction, type, payload });
+  if (state.web.length > 200) state.web.shift();
+  renderTimeline();
 }
 
-function clearLog() { $('web-log-box').innerHTML = ''; }
+function clearLog() { state.web = []; renderTimeline(); }
+
+function setTlFilter(f) {
+  tlFilter = f;
+  document.querySelectorAll('#tl-tabs button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+  renderTimeline();
+}
+
+const dbMs = s => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? 0 : d.getTime(); };
+
+// HTTPS calls, WS messages and this page's operations in one list, newest first
+function renderTimeline() {
+  const showImei = !$('imei-select').value;
+  const who = imei => showImei ? ` <span style="color:#666">${escText(imei)}</span>` : '';
+  const items = [];
+  if (tlFilter === 'all' || tlFilter === 'api') for (const l of state.api) {
+    const code = l.status_code && l.status_code !== 200 ? ` <span style="color:#e63946">HTTP ${l.status_code}</span>` : '';
+    items.push({ t: dbMs(l.created_at), html:
+      `<span style="color:#555">${fmtDbTime(l.created_at)}</span> <span class="tag api">HTTPS</span> ` +
+      `<b style="color:#ffd700">${escText(l.api_name)}</b> <span style="color:#aaa">${API_LABEL[l.api_name] || ''}</span>${who(l.imei)}` +
+      `<div class="dir">${DIR_TAG.dev} ${jsonCell(l.request_body)}</div>` +
+      `<div class="dir">${DIR_TAG.srv}${code} ${jsonCell(l.response_body)}</div>` });
+  }
+  if (tlFilter === 'all' || tlFilter === 'ws') for (const m of state.ws) {
+    items.push({ t: dbMs(m.created_at), html:
+      `<span style="color:#555">${fmtDbTime(m.created_at)}</span> <span class="tag send">WS</span> ` +
+      `${m.direction === 'recv' ? DIR_TAG.dev : DIR_TAG.srv} <b>${escText(m.type)}</b>${who(m.imei)} ${jsonCell(m.payload)}` });
+  }
+  if (tlFilter === 'all' || tlFilter === 'web') for (const w of state.web) {
+    items.push({ t: w.t, html:
+      `<span style="color:#555">${fmtTime(new Date(w.t))}</span> <span class="tag web">🌐 ${w.direction === 'send' ? '你按了' : '網頁收到'}</span> ` +
+      `<b>${escText(w.type)}</b> <span style="color:#888">${escText(JSON.stringify(w.payload))}</span>` });
+  }
+  // Same second: this page's click first, then what it caused (sort is stable)
+  items.sort((x, y) => y.t - x.t);
+  const empty = { all: '還沒有紀錄', api: '沒有 HTTPS 紀錄', ws: '沒有 WS 訊息', web: '這個分頁還沒有操作' }[tlFilter];
+  setBoxHtml($('timeline-box'), items.length
+    ? items.map(i => `<div class="tl-item">${i.html}</div>`).join('')
+    : `<div style="color:#555">（${empty}）</div>`);
+}
 
 // The logs refresh every 5 s; redraw only on change so an opened long entry stays open
 const boxHtml = new Map();
@@ -404,38 +468,60 @@ function setBoxHtml(box, html) {
 const API_LABEL = {
   token: '取得 token', status: '上報狀態', product: '商品選擇查價', confirm: '扣款確認',
   cancel: '取消交易', close: '結帳', notify: '上傳交易（POS）', batch: '每日對帳',
-  ota: '問有沒有新韌體（firmware_update）', printer: '上傳印表機報表',
+  ota: '查韌體更新（firmware_update）', printer: '上傳印表機報表',
 };
 
 async function refreshApiLog() {
   const imei = $('imei-select').value;
   const url = imei ? `/ctrl/logs?limit=50&imei=${encodeURIComponent(imei)}` : '/ctrl/logs?limit=50';
-  const logs = await fetchJSON(url);
-  setBoxHtml($('api-log-box'), logs.length === 0
-    ? `<div style="color:#555">（無紀錄${imei ? ' — ' + imei : ''}）</div>`
-    : logs.map(l => {
-        const code = l.status_code && l.status_code !== 200
-          ? ` <span style="color:#e63946">HTTP ${l.status_code}</span>` : '';
-        return `<div class="api-entry"><span style="color:#555">${fmtDbTime(l.created_at)}</span> `+
-          `<b style="color:#ffd700">${escText(l.api_name)}</b> <span style="color:#aaa">${API_LABEL[l.api_name] || ''}</span> `+
-          `${LOCK ? '' : `<span style="color:#666">${escText(l.imei)}</span>`}`+
-          `<div class="dir">${DIR_TAG.dev} ${jsonCell(l.request_body)}</div>`+
-          `<div class="dir">${DIR_TAG.srv}${code} ${jsonCell(l.response_body)}</div></div>`;
-      }).join(''));
+  state.api = await fetchJSON(url);
+  renderTimeline();
+  renderStatus();
 }
 
 async function refreshWsLog() {
   const imei = $('imei-select').value;
   const url = imei ? `/ctrl/ws-messages?limit=100&imei=${encodeURIComponent(imei)}` : '/ctrl/ws-messages?limit=100';
-  const msgs = await fetchJSON(url);
-  setBoxHtml($('log-box'), msgs.length === 0
-    ? `<div style="color:#555">（無 WS 訊息${imei ? ' — ' + imei : ''}）</div>`
-    : msgs.map(m =>
-        `<div><span style="color:#555">${fmtDbTime(m.created_at)}</span> `+
-        `${m.direction === 'recv' ? DIR_TAG.dev : DIR_TAG.srv} `+
-        `<b>${escText(m.type)}</b> ${LOCK ? '' : `<span style="color:#666">${escText(m.imei)}</span> `}`+
-        `${jsonCell(m.payload)}</div>`
-      ).join(''));
+  state.ws = await fetchJSON(url);
+  renderTimeline();
+}
+
+// ── Status bar ────────────────────────────────────────────────────────────────
+function faultsFor(imei) {
+  // A fault for one terminal, or for all of them (imei null), applies to that terminal
+  return Object.entries(state.faults).filter(([, f]) => f && f.mode && (!imei || !f.imei || f.imei === imei));
+}
+
+function otaFor(imei) {
+  return state.ota.targets.filter(t => t.state !== 'verified' && t.state !== 'already_current' && (!imei || t.imei === imei || t.imei === '*'));
+}
+
+const openSection = id => { $(id).open = true; $(id).scrollIntoView({ behavior: 'smooth' }); };
+
+function renderStatus() {
+  const imei = $('imei-select').value;
+  const parts = [];
+  if (!imei) {
+    parts.push(`<span>未選擇終端</span><span class="muted">在線 ${state.live.length} 台；右邊紀錄顯示全部終端</span>`);
+  } else {
+    const on = state.live.includes(imei);
+    const t = state.all.find(x => x.imei === imei);
+    parts.push(`<span><span class="dot ${on ? '' : 'off'}" style="display:inline-block"></span> ${on ? '在線' : '離線'}</span>`);
+    parts.push(`<b>${imei}</b>`);
+    // Versions: the newest request from this terminal that reports them
+    let ver = null;
+    for (const l of state.api) {
+      try { const r = JSON.parse(l.request_body || '{}'); if (r.version) { ver = r; break; } } catch (_) {}
+    }
+    if (ver) parts.push(`<span class="muted">Ameba <b style="color:#ccd">${escText(ver.version)}</b>${ver.lte_version ? ` · LTE ${escText(ver.lte_version)}` : ''}</span>`);
+    if (t && t.last_seen) parts.push(`<span class="muted">最後連線 ${fmtDbTime(t.last_seen)}</span>`);
+    if (state.underTest[imei]) parts.push(`<span class="note-chip">🧪 自動測試中（${escText(state.underTest[imei].owner)}），手動操作會干擾測試</span>`);
+  }
+  const f = faultsFor(imei);
+  if (f.length) parts.push(`<span class="warn-chip" onclick="openSection('sec-fault')" title="點一下打開錯誤模擬">⚠ 錯誤模擬 ${f.length} 個啟用中：${f.map(([r, x]) => `${r} → ${MODE_LABEL[x.mode] || x.mode}`).join('、')}</span>`);
+  const o = otaFor(imei);
+  if (o.length) parts.push(`<span class="note-chip" onclick="openSection('sec-ota')" title="點一下打開 OTA">OTA：${o.map(x => `${escText(x.filename || '(檔案已刪)')} → ${OTA_PHASE_LABEL[x.state] || x.state}`).join('、')}</span>`);
+  setBoxHtml($('status-bar'), parts.join(''));
 }
 
 async function refreshAll() {
@@ -574,12 +660,12 @@ async function quickAction(imei, paymentId, action) {
 
 // ── Fault Injection ───────────────────────────────────────────────────────────
 const FAULT_ROUTES = [
-  { key: 'notify',  label: 'notify',  desc: '每筆交易後上傳 POS 資料（失敗時裝置存入 Flash Queue）', modes: ['500', 'timeout', 'bad_json', 'close', 'big', 'split'] },
-  { key: 'batch',   label: 'batch',   desc: '每日批量對帳上傳（collation batch）',                   modes: ['500', 'timeout', 'bad_json', 'close'] },
-  { key: 'confirm', label: 'confirm', desc: 'NFC / IC 卡扣款確認（失敗時裝置走取消流程）',           modes: ['500', 'timeout', 'big', 'split'] },
-  { key: 'product', label: 'product', desc: '商品選擇時查詢價格（失敗時裝置回 standby）',            modes: ['500', 'timeout', 'big', 'split'] },
-  { key: 'token',   label: 'token',   desc: '開機時取得授權 token（失敗時無法進入正常模式）',         modes: ['500', 'timeout'] },
-  { key: 'printer', label: 'printer', desc: '印表機報表上傳（失敗時裝置不重送）',                       modes: ['500', 'timeout', 'bad_json', 'close'] },
+  { key: 'notify',  label: '上傳交易 notify',  desc: '每筆交易後上傳 POS 資料（失敗時裝置存入 Flash Queue）', modes: ['500', 'timeout', 'bad_json', 'close', 'big', 'split'] },
+  { key: 'batch',   label: '每日對帳 batch',   desc: '每日批量對帳上傳（collation batch）',                   modes: ['500', 'timeout', 'bad_json', 'close'] },
+  { key: 'confirm', label: '扣款確認 confirm', desc: 'NFC / IC 卡扣款確認（失敗時裝置走取消流程）',           modes: ['500', 'timeout', 'big', 'split'] },
+  { key: 'product', label: '商品查價 product', desc: '商品選擇時查詢價格（失敗時裝置回 standby）',            modes: ['500', 'timeout', 'big', 'split'] },
+  { key: 'token',   label: '取得 token',   desc: '開機時取得授權 token（失敗時無法進入正常模式）',         modes: ['500', 'timeout'] },
+  { key: 'printer', label: '印表機報表 printer', desc: '印表機報表上傳（失敗時裝置不重送）',                       modes: ['500', 'timeout', 'bad_json', 'close'] },
 ];
 
 // big / split: request succeeds; response is over 1024 B / header and body sent 0.8 s apart
@@ -617,6 +703,14 @@ function buildFaultTable() {
 
 async function refreshFaults() {
   const detail = await fetchJSON('/ctrl/fault/detail');
+  state.faults = detail;
+  const active = Object.entries(detail).filter(([, f]) => f && f.mode);
+  const sum = $('sum-fault');
+  sum.className = 'sec-sum' + (active.length ? ' alert' : '');
+  sum.textContent = active.length
+    ? `⚠ ${active.length} 個啟用中：` + active.map(([r, f]) => `${r} → ${MODE_LABEL[f.mode] || f.mode}（${f.imei ? (LOCK && f.imei !== LOCK ? '別台' : f.imei) : '全部裝置'}）`).join('、')
+    : '全部正常';
+  renderStatus();
   for (const [route, f] of Object.entries(detail)) {
     const active = (f && f.mode) || 'normal';
     document.querySelectorAll(`.fi-btn[data-route="${route}"]`).forEach(btn => {
@@ -747,6 +841,7 @@ function otaProgressBar(state) {
 
 async function refreshOta() {
   const data = await fetchJSON('/ctrl/ota/status');
+  state.ota = data;
 
   // Files
   const fbox = $('ota-files-list');
@@ -770,6 +865,13 @@ async function refreshOta() {
   const tbox = $('ota-targets-list');
   // One-terminal mode: this terminal, plus an arm for all terminals ('*') that also reaches it
   const targets = data.targets.filter(t => mine(t.imei) || t.imei === '*');
+  const busy = targets.filter(t => t.state !== 'verified' && t.state !== 'already_current');
+  const sum = $('sum-ota');
+  sum.className = 'sec-sum' + (busy.length ? ' busy' : '');
+  sum.textContent = `${files.length} 個檔案；` + (busy.length
+    ? busy.map(t => `${t.imei === '*' ? '全部終端' : t.imei}：${t.filename || '(檔案已刪)'} → ${OTA_PHASE_LABEL[t.state] || t.state}`).join('、')
+    : '沒有進行中的 arm');
+  renderStatus();
   tbox.innerHTML = targets.length === 0
     ? '<div style="color:#555">（尚無 armed 目標）</div>'
     : targets.map(t => `
@@ -792,6 +894,7 @@ function escText(t) {
 
 async function refreshPrinter() {
   const list = await fetchJSON(LOCK ? `/ctrl/printer/reports?imei=${LOCK}` : '/ctrl/printer/reports');
+  $('sum-printer').textContent = list.length ? `${list.length} 份，最新 ${new Date(list[0].received).toLocaleString()}` : '還沒有收到報表';
   if (!list.length) { $('printer-list').textContent = '還沒有收到報表'; return; }
   $('printer-list').innerHTML = '<table style="width:100%;border-collapse:collapse">' +
     '<tr style="color:#889;text-align:left"><th>#</th><th>收到時間</th><th>terminal_id</th><th>結果</th><th>觸發</th><th>maker</th><th>鍵</th><th>行數</th><th>body</th><th>完整</th><th></th></tr>' +
@@ -821,6 +924,11 @@ async function loadVersion() {
 // ── Init ──────────────────────────────────────────────────────────────────────
 loadVersion();
 buildFaultTable();
+for (const id of ['sec-fault', 'sec-ota', 'sec-printer']) {
+  const d = $(id);
+  d.open = localStorage.getItem('open:' + id) === '1';
+  d.addEventListener('toggle', () => localStorage.setItem('open:' + id, d.open ? '1' : '0'));
+}
 refreshAll();
 refreshPrinter();
 setInterval(refreshAll, 5000);
