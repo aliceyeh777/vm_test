@@ -552,8 +552,10 @@ function tlItems() {
     items.push({ key: `x${w.id}`, t: w.t, dir: 'web', kind: '網頁', name: w.type,
       label: w.direction === 'send' ? '你按了' : '網頁收到', sum: '', bad, src: w });
   }
-  // Same second: this page's click first, then what it caused (sort is stable)
-  return items.sort((x, y) => y.t - x.t);
+  // Database rows have whole seconds, this page's actions milliseconds: compare by second so
+  // that within one second what a click caused stays above the click (sort is stable)
+  const sec = t => Math.floor(t / 1000);
+  return items.sort((x, y) => sec(y.t) - sec(x.t));
 }
 
 const DIR_ICON = { dev: '<span class="dir-dev" title="板子 → mock">📟</span>', srv: '<span class="dir-srv" title="mock → 板子">🖥</span>', web: '<span class="dir-web" title="這個網頁">🌐</span>' };
