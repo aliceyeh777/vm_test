@@ -31,7 +31,7 @@ function decodeLine(b64) {
 }
 
 // JIS X 0201 to readable text: ASCII as is, half-width katakana to U+FF61..,
-// anything else as \xHH
+// anything else (0x0D and 0x0A included) as \xHH
 function lineText(buf) {
   const dc = buf[0];
   const data = buf.subarray(1);
@@ -43,7 +43,6 @@ function lineText(buf) {
   for (const b of data) {
     if (b >= 0x20 && b <= 0x7e) s += String.fromCharCode(b);
     else if (b >= 0xa1 && b <= 0xdf) s += String.fromCharCode(0xff61 + (b - 0xa1));
-    else if (b === 0x0d || b === 0x0a) continue;
     else s += `\\x${b.toString(16).padStart(2, '0').toUpperCase()}`;
   }
   return s;
